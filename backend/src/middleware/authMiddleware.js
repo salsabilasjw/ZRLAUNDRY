@@ -1,17 +1,23 @@
-import { createUserSupabaseClient, supabase } from '../config/supabase.js';
+import {
+  createUserSupabaseClient,
+  supabase,
+} from '../config/supabase.js';
 
-// Orang 2: Middleware proteksi JWT kasir via Supabase Auth
+// Middleware proteksi JWT khusus kasir
 export async function requireCashierAuth(req, res, next) {
   try {
     const authHeader = req.headers.authorization || '';
+
+    // Periksa Bearer token
     if (!authHeader.startsWith('Bearer ')) {
       return res.status(401).json({
         success: false,
-        message: 'Token otorisasi kasir diperlukan (Authorization: Bearer <token>).',
+        message: 'Token otorisasi kasir diperlukan.',
       });
     }
 
     const token = authHeader.slice(7).trim();
+
     if (!token) {
       return res.status(401).json({
         success: false,
@@ -19,7 +25,9 @@ export async function requireCashierAuth(req, res, next) {
       });
     }
 
+    // Verifikasi token ke Supabase
     const { data, error } = await supabase.auth.getUser(token);
+
     if (error || !data?.user) {
       return res.status(401).json({
         success: false,
@@ -27,9 +35,19 @@ export async function requireCashierAuth(req, res, next) {
       });
     }
 
+    // Periksa role akun
+    if (data.user.app_metadata?.role !== 'cashier') {
+      return res.status(403).json({
+        success: false,
+        message: 'Akses khusus kasir.',
+      });
+    }
+
+    // Simpan informasi user untuk controller
     req.user = data.user;
     req.accessToken = token;
     req.supabase = createUserSupabaseClient(token);
+
     next();
   } catch (err) {
     next(err);

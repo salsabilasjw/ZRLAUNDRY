@@ -14,7 +14,7 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.get('/api/health', async (_req, res) => {
@@ -23,7 +23,7 @@ app.get('/api/health', async (_req, res) => {
     try {
       await query('SELECT 1');
     } catch (err) {
-      dbStatus = `error: ${err.message}`;
+      dbStatus = 'error';
     }
   }
 

@@ -1,3 +1,4 @@
+
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
@@ -13,6 +14,8 @@ dotenv.config({ path: path.join(backendRoot, '.env') });
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey =
   process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
+
+const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
 
 if (!supabaseUrl || !supabaseKey) {
   console.warn(
@@ -37,3 +40,20 @@ export function createUserSupabaseClient(accessToken) {
     },
   });
 }
+
+/**
+ * Client Supabase Admin.
+ * Hanya digunakan di backend, jangan pernah dikirim ke frontend.
+ */
+if (!supabaseSecretKey) {
+  console.warn('[Supabase] SUPABASE_SECRET_KEY belum diset di backend/.env');
+}
+
+export const supabaseAdmin = supabaseSecretKey
+  ? createClient(supabaseUrl || '', supabaseSecretKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    })
+  : null;

@@ -1,0 +1,143 @@
+const API_BASE_URL = '/api';
+const TOKEN_KEY = 'zrl_cashier_token';
+
+// ==================== TOKEN ====================
+
+export const getAuthToken = () => {
+  return localStorage.getItem(TOKEN_KEY);
+};
+
+export const setAuthToken = (token) => {
+  localStorage.setItem(TOKEN_KEY, token);
+};
+
+export const removeAuthToken = () => {
+  localStorage.removeItem(TOKEN_KEY);
+};
+
+// ==================== REQUEST ====================
+
+async function apiRequest(path, options = {}) {
+  const token = getAuthToken();
+  const isFormData = options.body instanceof FormData;
+
+  const headers = {
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result.message || 'Terjadi kesalahan saat menghubungi server.'
+    );
+  }
+
+  return result;
+}
+
+// ==================== HTTP METHODS ====================
+
+const get = (path) => apiRequest(path);
+
+const post = (path, data) =>
+  apiRequest(path, {
+    method: 'POST',
+    body: data instanceof FormData ? data : JSON.stringify(data),
+  });
+
+const patch = (path, data) =>
+  apiRequest(path, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+
+const del = (path) =>
+  apiRequest(path, {
+    method: 'DELETE',
+  });
+
+// ==================== API PUBLIK ====================
+
+export const publicApi = {
+  getServices: () => get('/services'),
+};
+
+// ==================== API KASIR ====================
+
+export const cashierApi = {
+  // Auth
+  login: async (email, password) => {
+    const result = await post('/cashier/login', {
+      email,
+      password,
+    });
+
+    if (result.data?.accessToken) {
+      setAuthToken(result.data.accessToken);
+    }
+
+    return result;
+  },
+
+  logout: () => {
+    removeAuthToken();
+  },
+
+  getProfile: () => get('/cashier/profile'),
+
+  // Services
+  getServices: () => get('/services'),
+
+  createService: (data) =>
+    post('/cashier/services', data),
+
+  updateService: (id, data) =>
+    patch(`/cashier/services/${encodeURIComponent(id)}`, data),
+
+  deleteService: (id) =>
+    del(`/cashier/services/${encodeURIComponent(id)}`),
+
+  // Dashboard
+  getSummary: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+
+    return get(`/cashier/summary${query ? `?${query}` : ''}`);
+  },
+
+  // Orders
+  getOrders: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+
+    return get(`/cashier/orders${query ? `?${query}` : ''}`);
+  },
+
+  createWalkinOrder: (data) =>
+    post('/cashier/orders/walkin', data),
+
+  updateOrder: (receiptCode, data) =>
+    patch(`/cashier/orders/${encodeURIComponent(receiptCode)}`, data),
+
+  getPaymentProof: (receiptCode) =>
+    get(`/cashier/orders/${encodeURIComponent(receiptCode)}/proof`),
+
+  // Members
+  getMembers: () =>
+    get('/cashier/members'),
+
+  getMemberPaymentProof: (id) =>
+    get(`/cashier/members/${encodeURIComponent(id)}/proof`),
+
+  updateMember: (id, data) =>
+    patch(`/cashier/members/${encodeURIComponent(id)}`, data),
+
+  deleteMember: (id) =>
+    del(`/cashier/members/${encodeURIComponent(id)}`),
+};
