@@ -1,9 +1,12 @@
 import { Router } from 'express';
 
 import {
+  createStaffAccount,
   getCashierProfile,
   getCashierSummary,
+  getStaffList,
   loginCashier,
+  updateStaffProfile,
 } from '../controllers/cashierController.js';
 
 import {
@@ -27,53 +30,65 @@ import {
   updateMemberById,
 } from '../controllers/memberController.js';
 
-import { requireCashierAuth } from '../middleware/authMiddleware.js';
+import {
+  loginRateLimiter,
+  requireAdminOrOwner,
+  requireCashierAuth,
+  requireOwnerRole,
+} from '../middleware/authMiddleware.js';
 import { uploadPaymentProof } from '../middleware/uploadMiddleware.js';
 
 const router = Router();
 
 // Logging request kasir
-router.use((req, res, next) => {
+router.use((req, _res, next) => {
   console.log('[CASHIER ROUTE]', req.method, req.originalUrl);
   next();
 });
 
-// Login kasir
-router.post('/login', loginCashier);
+// Login kasir / owner / admin (dilindungi rate limiter)
+router.post('/login', loginRateLimiter, loginCashier);
 
-// Proteksi JWT kasir untuk seluruh endpoint internal
+// Proteksi JWT untuk seluruh endpoint internal
 router.use(requireCashierAuth);
 
-// Profil dan ringkasan dashboard
+// Profil staff yang sedang login (owner / admin / cashier)
 router.get('/profile', getCashierProfile);
-router.get('/summary', getCashierSummary);
 
-// Daftar pesanan
+// Ringkasan omzet & statistik keuangan (khusus Owner & Admin)
+router.get('/summary', requireAdminOrOwner, getCashierSummary);
+
+// Kelola akun Owner, Admin & Kasir (khusus Owner)
+router.get('/staff', requireOwnerRole, getStaffList);
+router.post('/staff', requireOwnerRole, createStaffAccount);
+router.patch('/staff/:id', requireOwnerRole, updateStaffProfile);
+
+// Daftar pesanan (owner, admin, cashier)
 router.get('/orders', getAllOrders);
 
-// Pesanan walk-in dengan upload bukti transfer
+// Pesanan walk-in dengan upload bukti transfer (owner, admin, cashier)
 router.post(
   '/orders/walkin',
   uploadPaymentProof.single('paymentProof'),
   createWalkinOrder
 );
 
-// Update pesanan dan pembayaran
+// Update pesanan, timbangan berat (qty), dan pembayaran (owner, admin, cashier)
 router.patch('/orders/:receiptCode', updateOrderByReceipt);
 
-// Lihat bukti transfer pesanan
+// Lihat bukti transfer pesanan (owner, admin, cashier)
 router.get('/orders/:receiptCode/proof', getOrderPaymentProof);
 
-// CRUD layanan
+// Layanan: baca untuk semua staff, CRUD khusus Owner & Admin
 router.get('/services', getServices);
-router.post('/services', createService);
-router.patch('/services/:id', updateService);
-router.delete('/services/:id', deleteService);
+router.post('/services', requireAdminOrOwner, createService);
+router.patch('/services/:id', requireAdminOrOwner, updateService);
+router.delete('/services/:id', requireAdminOrOwner, deleteService);
 
-// CRUD member
+// Member: lihat & verifikasi pembayaran untuk semua staff, hapus khusus Owner & Admin
 router.get('/members', getAllMembers);
 router.get('/members/:id/proof', getMemberPaymentProof);
 router.patch('/members/:id', updateMemberById);
-router.delete('/members/:id', deleteMemberById);
+router.delete('/members/:id', requireAdminOrOwner, deleteMemberById);
 
 export default router;

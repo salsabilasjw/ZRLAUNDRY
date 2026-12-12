@@ -1,5 +1,5 @@
-import React from 'react';
 import zrLogo from '../assets/zr-logo.png';
+import { OUTLET_CONFIG } from '../config/outlet';
 
 export default function ContactSection() {
   return (
@@ -57,27 +57,23 @@ export default function ContactSection() {
             <div className="flex items-start gap-4">
               <span>☏</span>
               <a
-                href="https://wa.me/6281234567890"
+                href={`https://wa.me/${OUTLET_CONFIG.whatsappNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-sky-600 transition-colors"
               >
-                WhatsApp: +62 812-3456-7890
+                WhatsApp: {OUTLET_CONFIG.phoneDisplay}
               </a>
             </div>
 
             <div className="flex items-start gap-4">
               <span>☎</span>
-              <p>Telepon: +62 812-3456-7890</p>
+              <p>Telepon: {OUTLET_CONFIG.phoneDisplay}</p>
             </div>
 
             <div className="flex items-start gap-4">
               <span>📍</span>
-              <p>
-                Jl. Medan - Banda Aceh, Alue Dua,
-                Kec. Langsa Baro, Kota Langsa,
-                Aceh 24452
-              </p>
+              <p>{OUTLET_CONFIG.address}</p>
             </div>
           </div>
         </div>

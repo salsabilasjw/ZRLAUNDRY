@@ -1,25 +1,42 @@
-import React from 'react';
 import HeroSection from './HeroSection';
 import AboutSection from './AboutSection';
 import ServicesSection from './ServicesSection';
 import PortalAndTrackSection from './PortalAndTrackSection';
 import ContactSection from './ContactSection';
 
-export default function Home({ scrollToSection, openAIChat, isMemberActive, memberExpiryDate, setIsMemberActive, setMemberExpiryDate }) {
+export default function Home({
+  scrollToSection,
+  openAIChat,
+  isMemberActive,
+  memberQuotaInfo,
+  setIsMemberActive,
+  setMemberQuotaInfo,
+  selectedServiceRequest,
+  onSelectService,
+  trackRequest,
+  onQuickTrack,
+}) {
   return (
     <div className="space-y-16">
-      <HeroSection scrollToSection={scrollToSection} />
+      <HeroSection
+        scrollToSection={scrollToSection}
+        onQuickTrack={onQuickTrack}
+      />
       <AboutSection />
       <ServicesSection 
         scrollToSection={scrollToSection} 
         isMemberActive={isMemberActive}
+        memberQuotaInfo={memberQuotaInfo}
+        onSelectService={onSelectService}
       />
       <PortalAndTrackSection 
         openAIChat={openAIChat} 
         isMemberActive={isMemberActive}
-        memberExpiryDate={memberExpiryDate}
+        memberQuotaInfo={memberQuotaInfo}
         setIsMemberActive={setIsMemberActive}
-        setMemberExpiryDate={setMemberExpiryDate}
+        setMemberQuotaInfo={setMemberQuotaInfo}
+        selectedServiceRequest={selectedServiceRequest}
+        trackRequest={trackRequest}
       />
       <ContactSection />
     </div>

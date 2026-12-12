@@ -1,6 +1,6 @@
 import { query } from '../config/db.js';
 
-// ==================== BAGIAN ORANG 1 (PUBLIK) ====================
+// ==================== PUBLIK ====================
 
 /**
  * GET /api/services
@@ -24,7 +24,7 @@ export async function getServices(_req, res, next) {
   }
 }
 
-// ==================== BAGIAN ORANG 2 (CRUD KASIR) ====================
+// ==================== CRUD KASIR ====================
 
 /**
  * POST /api/cashier/services

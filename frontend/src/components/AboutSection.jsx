@@ -1,5 +1,5 @@
 
-import React from 'react';
+import { OUTLET_CONFIG } from '../config/outlet';
 
 export default function AboutSection() {
   return (
@@ -79,9 +79,7 @@ export default function AboutSection() {
                     Gerai Utama & Workshop
                   </h3>
                   <p className="text-sm text-slate-500 mt-2 leading-relaxed">
-                    Jl. Perintis Kemerdekaan No. 45
-                    (Dekat Kampus Utama), Kota Medan,
-                    Sumatera Utara.
+                    {OUTLET_CONFIG.address}
                   </p>
                 </div>
 

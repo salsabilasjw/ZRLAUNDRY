@@ -1,6 +1,6 @@
 import multer from 'multer';
 
-// Orang 1: Middleware upload bukti transfer pelanggan (JPG/PNG/PDF, max 2MB)
+// Middleware upload bukti transfer pelanggan (JPG/PNG/PDF, max 2MB)
 const ALLOWED_MIME_TYPES = [
   'image/jpeg',
   'image/jpg',

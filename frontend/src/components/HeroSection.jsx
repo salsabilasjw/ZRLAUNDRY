@@ -1,18 +1,23 @@
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 
-export default function HeroSection({ scrollToSection }) {
+export default function HeroSection({ scrollToSection, onQuickTrack }) {
   const [resiQuickInput, setResiQuickInput] = useState('');
 
   const handleQuickTrack = (e) => {
     e.preventDefault();
 
-    if (!resiQuickInput.trim()) {
+    const trimmed = resiQuickInput.trim();
+    if (!trimmed) {
       alert('Masukkan nomor resi terlebih dahulu!');
       return;
     }
 
-    scrollToSection('track');
+    if (onQuickTrack) {
+      onQuickTrack(trimmed);
+    } else {
+      scrollToSection('track');
+    }
   };
 
   return (

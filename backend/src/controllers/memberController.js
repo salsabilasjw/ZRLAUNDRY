@@ -2,7 +2,7 @@ import { query } from '../config/db.js';
 import { supabase } from '../config/supabase.js';
 import { generateCode } from '../utils/helpers.js';
 
-// ==================== BAGIAN ORANG 1 (PUBLIK) ====================
+// ==================== PUBLIK ====================
 
 /**
  * POST /api/members
@@ -16,6 +16,36 @@ export async function registerMember(req, res, next) {
       return res.status(400).json({
         success: false,
         message: 'name dan phone wajib diisi.',
+      });
+    }
+
+    // Cegah pendaftaran ganda jika nomor WA masih punya kuota aktif atau menunggu verifikasi
+    const { rows: existingMemberRows } = await query(
+      `SELECT member_code, status, quota_kg::float8 AS quota_kg, used_kg::float8 AS used_kg
+       FROM public.members
+       WHERE regexp_replace(regexp_replace(phone, '[^0-9]', '', 'g'), '^62', '0') =
+             regexp_replace(regexp_replace($1, '[^0-9]', '', 'g'), '^62', '0')
+         AND (
+           (status = 'active' AND used_kg < quota_kg)
+           OR status = 'pending'
+         )
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [phone.trim()]
+    );
+
+    if (existingMemberRows.length > 0) {
+      const existing = existingMemberRows[0];
+      if (existing.status === 'active') {
+        const remKg = Math.max(0, existing.quota_kg - existing.used_kg);
+        return res.status(409).json({
+          success: false,
+          message: `Nomor WhatsApp ini sudah terdaftar sebagai member aktif (${existing.member_code}) dengan sisa kuota ${remKg} kg.`,
+        });
+      }
+      return res.status(409).json({
+        success: false,
+        message: `Pendaftaran member untuk nomor ini (${existing.member_code}) sedang menunggu verifikasi kasir.`,
       });
     }
 
@@ -68,11 +98,12 @@ export async function registerMember(req, res, next) {
           payment_status,
           payment_proof_url,
           status,
-          started_at,
+          quota_kg,
+          used_kg,
           expires_at
         )
-       VALUES ($1, $2, $3, 150000, $4, 'Belum Lunas', $5, 'pending', NULL, NULL)
-       RETURNING *`,
+       VALUES ($1, $2, $3, 150000, $4, 'Belum Lunas', $5, 'pending', 60, 0, NULL)
+       RETURNING *, GREATEST(0, quota_kg - used_kg)::float8 AS remaining_kg`,
       [
         memberCode,
         name.trim(),
@@ -108,13 +139,16 @@ export async function checkMemberStatus(req, res, next) {
     }
 
     const { rows } = await query(
-      `SELECT member_code, name, status, expires_at
+      `SELECT id, member_code, name, status,
+              quota_kg::float8 AS quota_kg,
+              used_kg::float8 AS used_kg,
+              GREATEST(0, quota_kg - used_kg)::float8 AS remaining_kg
        FROM public.members
-       WHERE regexp_replace(phone, '[^0-9]', '', 'g') =
-             regexp_replace($1, '[^0-9]', '', 'g')
+       WHERE regexp_replace(regexp_replace(phone, '[^0-9]', '', 'g'), '^62', '0') =
+             regexp_replace(regexp_replace($1, '[^0-9]', '', 'g'), '^62', '0')
          AND status = 'active'
-         AND expires_at >= CURRENT_DATE
-       ORDER BY expires_at DESC
+         AND used_kg < quota_kg
+       ORDER BY created_at DESC
        LIMIT 1`,
       [phone.trim()]
     );
@@ -129,7 +163,7 @@ export async function checkMemberStatus(req, res, next) {
   }
 }
 
-// ==================== BAGIAN ORANG 2 (CRUD KASIR) ====================
+// ==================== CRUD KASIR ====================
 
 /**
  * GET /api/cashier/members
@@ -138,7 +172,12 @@ export async function checkMemberStatus(req, res, next) {
 export async function getAllMembers(_req, res, next) {
   try {
     const { rows } = await query(
-      `SELECT * FROM public.members ORDER BY created_at DESC`
+      `SELECT *,
+              quota_kg::float8 AS quota_kg,
+              used_kg::float8 AS used_kg,
+              GREATEST(0, quota_kg - used_kg)::float8 AS remaining_kg
+       FROM public.members
+       ORDER BY created_at DESC`
     );
 
     return res.json({
@@ -185,7 +224,13 @@ export async function getMemberPaymentProof(req, res, next) {
       .from('payment-proofs')
       .createSignedUrl(proofPath, 60);
 
-    if (error) throw error;
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        message:
+          'Gagal membuka bukti transfer privat. Pastikan SUPABASE_SECRET_KEY sudah diisi di backend/.env.',
+      });
+    }
 
     return res.json({
       success: true,
@@ -254,6 +299,19 @@ export async function updateMemberById(req, res, next) {
 
     const finalStatus = status || member.status;
 
+    // Member yang kuotanya sudah habis (expired) tidak boleh dihidupkan ulang; wajib isi ulang paket baru.
+    if (
+      finalStatus === 'active' &&
+      (member.status === 'expired' ||
+        Number(member.used_kg || 0) >= Number(member.quota_kg || 60))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          'Member yang kuota 60 kg-nya sudah habis tidak dapat dihidupkan ulang. Pelanggan harus isi ulang / daftar paket baru.',
+      });
+    }
+
     // Member tidak boleh aktif jika belum lunas.
     if (
       finalStatus === 'active' &&
@@ -265,10 +323,10 @@ export async function updateMemberById(req, res, next) {
       });
     }
 
-    // Masa aktif dimulai hanya saat pertama kali berubah menjadi active.
+    // Aktivasi kuota penuh 60 kg hanya berlaku untuk pendaftaran baru (pending -> active).
     const activate =
       finalStatus === 'active' &&
-      member.status !== 'active';
+      member.status === 'pending';
 
     const { rows } = await query(
       `UPDATE public.members
@@ -279,12 +337,20 @@ export async function updateMemberById(req, res, next) {
            WHEN $3 THEN CURRENT_DATE
            ELSE started_at
          END,
-         expires_at = CASE
-           WHEN $3 THEN (CURRENT_DATE + INTERVAL '30 days')::DATE
-           ELSE expires_at
-         END
+         quota_kg = CASE
+           WHEN $3 THEN 60
+           ELSE quota_kg
+         END,
+         used_kg = CASE
+           WHEN $3 THEN 0
+           ELSE used_kg
+         END,
+         expires_at = NULL
        WHERE id = $4
-       RETURNING *`,
+       RETURNING *,
+                 quota_kg::float8 AS quota_kg,
+                 used_kg::float8 AS used_kg,
+                 GREATEST(0, quota_kg - used_kg)::float8 AS remaining_kg`,
       [
         finalPaymentStatus,
         finalStatus,

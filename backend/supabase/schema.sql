@@ -33,8 +33,10 @@ CREATE TABLE IF NOT EXISTS public.members (
   payment_proof_url TEXT,
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'active', 'expired')),
+  quota_kg NUMERIC(10, 2) NOT NULL DEFAULT 60 CHECK (quota_kg > 0),
+  used_kg NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (used_kg >= 0),
   started_at DATE NOT NULL DEFAULT CURRENT_DATE,
-  expires_at DATE NOT NULL DEFAULT (CURRENT_DATE + INTERVAL '30 days')::DATE,
+  expires_at DATE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -50,8 +52,10 @@ CREATE TABLE IF NOT EXISTS public.orders (
   unit_price INTEGER NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
   total_nominal INTEGER NOT NULL DEFAULT 0 CHECK (total_nominal >= 0),
   is_member_free BOOLEAN NOT NULL DEFAULT FALSE,
+  member_id UUID REFERENCES public.members(id) ON DELETE SET NULL,
+  member_used_kg NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (member_used_kg >= 0),
   status TEXT NOT NULL DEFAULT 'Pending'
-    CHECK (status IN ('Menjemput', 'Pending', 'Sedang Proses', 'Selesai', 'Diantar')),
+    CHECK (status IN ('Menjemput', 'Pending', 'Sedang Proses', 'Selesai', 'Diantar', 'Dibatalkan')),
   payment_status TEXT NOT NULL DEFAULT 'Belum Lunas'
     CHECK (payment_status IN ('Lunas', 'Belum Lunas')),
   payment_method TEXT NOT NULL DEFAULT 'Cash (Tunai)'
@@ -192,7 +196,9 @@ RETURNS TABLE (
   member_code TEXT,
   name TEXT,
   status TEXT,
-  expires_at DATE
+  quota_kg NUMERIC,
+  used_kg NUMERIC,
+  remaining_kg NUMERIC
 )
 LANGUAGE sql
 SECURITY DEFINER
@@ -202,12 +208,15 @@ AS $$
     m.member_code,
     m.name,
     m.status,
-    m.expires_at
+    m.quota_kg,
+    m.used_kg,
+    GREATEST(0, m.quota_kg - m.used_kg) AS remaining_kg
   FROM public.members m
-  WHERE regexp_replace(m.phone, '[^0-9]', '', 'g') = regexp_replace(p_phone, '[^0-9]', '', 'g')
+  WHERE regexp_replace(regexp_replace(m.phone, '[^0-9]', '', 'g'), '^62', '0') =
+        regexp_replace(regexp_replace(p_phone, '[^0-9]', '', 'g'), '^62', '0')
     AND m.status = 'active'
-    AND m.expires_at >= CURRENT_DATE
-  ORDER BY m.expires_at DESC
+    AND m.used_kg < m.quota_kg
+  ORDER BY m.created_at DESC
   LIMIT 1;
 $$;
 
@@ -229,7 +238,43 @@ CREATE POLICY "Public can upload payment proofs"
   TO anon, authenticated
   WITH CHECK (bucket_id = 'payment-proofs');
 
+DROP POLICY IF EXISTS "Authenticated cashier can view payment proofs" ON storage.objects;
 CREATE POLICY "Authenticated cashier can view payment proofs"
   ON storage.objects FOR SELECT
   TO authenticated
   USING (bucket_id = 'payment-proofs');
+
+-- 11. TABEL PROFIL OWNER, ADMIN & KASIR (staff_profiles)
+CREATE TABLE IF NOT EXISTS public.staff_profiles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  username TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT UNIQUE,
+  phone TEXT NOT NULL DEFAULT '-',
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'cashier'
+    CHECK (role IN ('owner', 'admin', 'cashier')),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_profiles_username ON public.staff_profiles (LOWER(username));
+CREATE INDEX IF NOT EXISTS idx_staff_profiles_role ON public.staff_profiles (role);
+CREATE INDEX IF NOT EXISTS idx_staff_profiles_active ON public.staff_profiles (is_active);
+
+DROP TRIGGER IF EXISTS trg_staff_profiles_updated_at ON public.staff_profiles;
+CREATE TRIGGER trg_staff_profiles_updated_at
+  BEFORE UPDATE ON public.staff_profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.set_updated_at();
+
+REVOKE ALL ON public.staff_profiles FROM anon, authenticated;
+ALTER TABLE public.staff_profiles ENABLE ROW LEVEL SECURITY;
+
+INSERT INTO public.staff_profiles (username, name, phone, password_hash, role, is_active)
+VALUES
+  ('owner', 'Owner ZR Laundry', '-', crypt('owner1234', gen_salt('bf')), 'owner', TRUE),
+  ('kasir', 'Kasir ZR Laundry', '-', crypt('kasir1234', gen_salt('bf')), 'cashier', TRUE),
+  ('admin', 'Admin ZR Laundry', '-', crypt('admin123', gen_salt('bf')), 'admin', TRUE)
+ON CONFLICT (username) DO NOTHING;

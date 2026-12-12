@@ -1,149 +1,228 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { publicApi } from '../services/api';
 
-export default function ServicesSection({ scrollToSection, isMemberActive }) {
+const DEFAULT_DOLL_PRICES = {
+  kecil: 'Rp 20.000',
+  sedang: 'Rp 30.000',
+  besar: 'Rp 40.000',
+};
+
+const DEFAULT_SERVICES = [
+  {
+    id: 'kiloan-2hari',
+    icon: '👕',
+    title: 'Cuci Kiloan Reguler (2 Hari)',
+    desc: 'Pengerjaan 2 hari, bersih, wangi, dan rapi.',
+    price: 'Rp 8.000',
+    unit: '/ kg',
+    color: 'sky',
+    category: 'Reguler',
+    isMemberIncluded: true,
+  },
+  {
+    id: 'kiloan-express-1hari',
+    icon: '⚡',
+    title: 'Cuci Express (1 Hari)',
+    desc: 'Layanan kilat selesai dalam 1 hari.',
+    price: 'Rp 10.000',
+    unit: '/ kg',
+    color: 'pink',
+    category: 'Express',
+    isMemberIncluded: true,
+  },
+  {
+    id: 'kiloan-express-sameday',
+    icon: '🚀',
+    title: 'Cuci Express (Pagi/Sore)',
+    desc: 'Selesai di hari yang sama (Pagi ambil Sore).',
+    price: 'Rp 15.000',
+    unit: '/ kg',
+    color: 'pink',
+    category: 'Express',
+    isMemberIncluded: true,
+  },
+  {
+    id: 'sprei',
+    icon: '🛏️',
+    title: 'Cuci Sprei',
+    desc: 'Pembersihan mendalam untuk sprei tempat tidur.',
+    price: 'Rp 9.000',
+    unit: '/ kg',
+    color: 'sky',
+    category: 'Satuan / Kiloan',
+    isMemberIncluded: true,
+  },
+  {
+    id: 'bedcover',
+    icon: '🛌',
+    title: 'Cuci Bed Cover',
+    desc: 'Bersih mendalam untuk selimut tebal & bedcover.',
+    price: 'Rp 10.000',
+    unit: '/ kg',
+    color: 'pink',
+    category: 'Satuan / Kiloan',
+    isMemberIncluded: true,
+  },
+  {
+    id: 'baju-gaun',
+    icon: '👗',
+    title: 'Cuci Baju Gaun',
+    desc: 'Perawatan ekstra halus untuk gaun & gaun pesta.',
+    price: 'Rp 30.000',
+    unit: '/ pcs',
+    color: 'pink',
+    category: 'Satuan',
+    isMemberIncluded: false,
+  },
+  {
+    id: 'jas-baju',
+    icon: '🧥',
+    title: 'Cuci Jas / Baju',
+    desc: 'Perawatan khusus bahan tebal dan jas atasan.',
+    price: 'Rp 15.000',
+    unit: '/ pcs',
+    color: 'sky',
+    category: 'Satuan',
+    isMemberIncluded: false,
+  },
+  {
+    id: 'jas-setelan',
+    icon: '👔',
+    title: 'Cuci Jas Setelan',
+    desc: 'Pembersihan lengkap untuk atasan dan bawahan jas.',
+    price: 'Rp 30.000',
+    unit: '/ pcs',
+    color: 'sky',
+    category: 'Satuan',
+    isMemberIncluded: false,
+  },
+  {
+    id: 'sepatu',
+    icon: '👟',
+    title: 'Cuci Sepatu',
+    desc: 'Deep cleaning bagian sol dan upper sepatu.',
+    price: 'Rp 25.000',
+    unit: '/ pasang',
+    color: 'sky',
+    category: 'Satuan',
+    isMemberIncluded: false,
+  },
+  {
+    id: 'tas',
+    icon: '🎒',
+    title: 'Cuci Tas',
+    desc: 'Pembersihan bahan tas ransel/kasual.',
+    price: 'Rp 15.000',
+    unit: '/ kg',
+    color: 'pink',
+    category: 'Satuan / Kiloan',
+    isMemberIncluded: true,
+  },
+  {
+    id: 'gorden',
+    icon: '🪟',
+    title: 'Cuci Gorden',
+    desc: 'Pembersihan mendalam dari debu dan kuman.',
+    price: 'Rp 10.000',
+    unit: '/ kg',
+    color: 'sky',
+    category: 'Satuan / Kiloan',
+    isMemberIncluded: true,
+  },
+  {
+    id: 'boneka',
+    icon: '🧸',
+    title: 'Cuci Boneka',
+    desc: 'Pembersihan higienis untuk boneka (Kecil, Sedang, Besar).',
+    priceRange: 'Rp 20.000 - Rp 40.000',
+    unit: '/ pcs',
+    color: 'pink',
+    category: 'Satuan',
+    isMemberIncluded: false,
+    isDollCard: true,
+  },
+];
+
+export default function ServicesSection({
+  scrollToSection,
+  isMemberActive,
+  memberQuotaInfo,
+  onSelectService,
+}) {
   const [dollSize, setDollSize] = useState('kecil');
+  const [dollPrices, setDollPrices] = useState(DEFAULT_DOLL_PRICES);
+  const [servicesList, setServicesList] = useState(DEFAULT_SERVICES);
 
-  const dollPrices = {
-    kecil: 'Rp 20.000',
-    sedang: 'Rp 30.000',
-    besar: 'Rp 40.000'
+  useEffect(() => {
+    publicApi
+      .getServices()
+      .then((res) => {
+        if (!Array.isArray(res.data) || res.data.length === 0) return;
+
+        const nextDollPrices = { ...DEFAULT_DOLL_PRICES };
+        const dollNumericPrices = [];
+        const mapped = [];
+
+        for (const row of res.data) {
+          const formattedPrice = `Rp ${Number(row.price).toLocaleString('id-ID')}`;
+          if (row.id === 'boneka-kecil') {
+            nextDollPrices.kecil = formattedPrice;
+            dollNumericPrices.push(Number(row.price));
+            continue;
+          }
+          if (row.id === 'boneka-sedang') {
+            nextDollPrices.sedang = formattedPrice;
+            dollNumericPrices.push(Number(row.price));
+            continue;
+          }
+          if (row.id === 'boneka-besar') {
+            nextDollPrices.besar = formattedPrice;
+            dollNumericPrices.push(Number(row.price));
+            continue;
+          }
+
+          mapped.push({
+            id: row.id,
+            icon: row.icon || '🧺',
+            title: row.title,
+            desc: row.description,
+            price: formattedPrice,
+            unit: row.unit,
+            color: row.color || 'sky',
+            category: row.category,
+            isMemberIncluded: Boolean(row.is_member_included),
+          });
+        }
+
+        if (dollNumericPrices.length > 0) {
+          const minPrice = Math.min(...dollNumericPrices);
+          const maxPrice = Math.max(...dollNumericPrices);
+          mapped.push({
+            id: 'boneka',
+            icon: '🧸',
+            title: 'Cuci Boneka',
+            desc: 'Pembersihan higienis untuk boneka (Kecil, Sedang, Besar).',
+            priceRange: `Rp ${minPrice.toLocaleString('id-ID')} - Rp ${maxPrice.toLocaleString('id-ID')}`,
+            unit: '/ pcs',
+            color: 'pink',
+            category: 'Satuan',
+            isMemberIncluded: false,
+            isDollCard: true,
+          });
+        }
+
+        setDollPrices(nextDollPrices);
+        setServicesList(mapped);
+      })
+      .catch(() => {
+        // Fallback ke daftar layanan default bila backend belum dijalankan
+      });
+  }, []);
+
+  const parsePriceNumber = (priceText = '') => {
+    const match = String(priceText).match(/[\d.]+/);
+    return match ? parseInt(match[0].replace(/\./g, ''), 10) : 0;
   };
-
-  const servicesList = [
-    {
-      id: 'kiloan-2hari',
-      icon: '👕',
-      title: 'Cuci Kiloan Reguler (2 Hari)',
-      desc: 'Pengerjaan 2 hari, bersih, wangi, dan rapi.',
-      price: 'Rp 8.000',
-      unit: '/ kg',
-      color: 'sky',
-      category: 'Reguler',
-      isMemberIncluded: true
-    },
-    {
-      id: 'kiloan-express-1hari',
-      icon: '⚡',
-      title: 'Cuci Express (1 Hari)',
-      desc: 'Layanan kilat selesai dalam 1 hari.',
-      price: 'Rp 10.000',
-      unit: '/ kg',
-      color: 'pink',
-      category: 'Express',
-      isMemberIncluded: true
-    },
-    {
-      id: 'kiloan-express-sameday',
-      icon: '🚀',
-      title: 'Cuci Express (Pagi/Sore)',
-      desc: 'Selesai di hari yang sama (Pagi ambil Sore).',
-      price: 'Rp 15.000',
-      unit: '/ kg',
-      color: 'pink',
-      category: 'Express',
-      isMemberIncluded: true
-    },
-    {
-      id: 'sprei',
-      icon: '🛏️',
-      title: 'Cuci Sprei',
-      desc: 'Pembersihan mendalam untuk sprei tempat tidur.',
-      price: 'Rp 9.000',
-      unit: '/ kg',
-      color: 'sky',
-      category: 'Satuan / Kiloan',
-      isMemberIncluded: true
-    },
-    {
-      id: 'bedcover',
-      icon: '🛌',
-      title: 'Cuci Bed Cover',
-      desc: 'Bersih mendalam untuk selimut tebal & bedcover.',
-      price: 'Rp 10.000',
-      unit: '/ kg',
-      color: 'pink',
-      category: 'Satuan / Kiloan',
-      isMemberIncluded: true
-    },
-    {
-      id: 'baju-gaun',
-      icon: '👗',
-      title: 'Cuci Baju Gaun',
-      desc: 'Perawatan ekstra halus untuk gaun & gaun pesta.',
-      price: 'Rp 30.000',
-      unit: '/ pcs',
-      color: 'pink',
-      category: 'Satuan',
-      isMemberIncluded: false
-    },
-    {
-      id: 'jas-baju',
-      icon: '🧥',
-      title: 'Cuci Jas / Baju',
-      desc: 'Perawatan khusus bahan tebal dan jas atasan.',
-      price: 'Rp 15.000',
-      unit: '/ pcs',
-      color: 'sky',
-      category: 'Satuan',
-      isMemberIncluded: false
-    },
-    {
-      id: 'jas-setelan',
-      icon: '👔',
-      title: 'Cuci Jas Setelan',
-      desc: 'Pembersihan lengkap untuk atasan dan bawahan jas.',
-      price: 'Rp 30.000',
-      unit: '/ pcs',
-      color: 'sky',
-      category: 'Satuan',
-      isMemberIncluded: false
-    },
-    {
-      id: 'sepatu',
-      icon: '👟',
-      title: 'Cuci Sepatu',
-      desc: 'Deep cleaning bagian sol dan upper sepatu.',
-      price: 'Rp 25.000',
-      unit: '/ pasang',
-      color: 'sky',
-      category: 'Satuan',
-      isMemberIncluded: false
-    },
-    {
-      id: 'tas',
-      icon: '🎒',
-      title: 'Cuci Tas',
-      desc: 'Pembersihan bahan tas ransel/kasual.',
-      price: 'Rp 15.000',
-      unit: '/ kg',
-      color: 'pink',
-      category: 'Satuan / Kiloan',
-      isMemberIncluded: true
-    },
-    {
-      id: 'gorden',
-      icon: '🪟',
-      title: 'Cuci Gorden',
-      desc: 'Pembersihan mendalam dari debu dan kuman.',
-      price: 'Rp 10.000',
-      unit: '/ kg',
-      color: 'sky',
-      category: 'Satuan / Kiloan',
-      isMemberIncluded: true
-    },
-    {
-      id: 'boneka',
-      icon: '🧸',
-      title: 'Cuci Boneka',
-      desc: 'Pembersihan higienis untuk boneka (Kecil, Sedang, Besar).',
-      priceRange: 'Rp 20.000 - Rp 40.000',
-      unit: '/ pcs',
-      color: 'pink',
-      category: 'Satuan',
-      isMemberIncluded: false,
-      isDollCard: true 
-    }
-  ];
 
   return (
     <section id="services" className="px-4 sm:px-8 lg:px-12 py-12">
@@ -177,11 +256,13 @@ export default function ServicesSection({ scrollToSection, isMemberActive }) {
               Langganan Member ZR Premium
             </h3>
             <p className="text-amber-100 text-xs sm:text-sm max-w-xl">
-              Hanya <strong className="text-white">Rp 150.000 / Bulan</strong>. Bebas biaya bayar per transaksi untuk cuci pakaian, handuk, dan seprei!
+              Hanya <strong className="text-white">Rp 150.000 / Kuota 60 Kg</strong>. Gratis Cuci Kiloan Reguler hingga total 60 kg (berakhir otomatis saat kuota 60 kg habis)!
             </p>
             {isMemberActive && (
               <p className="text-xs bg-green-900/40 border border-green-300 text-green-200 px-3 py-1.5 rounded-xl font-bold inline-block mt-2">
-                ✅ Status Anda Saat Ini: MEMBER AKTIF
+                ✅ Status Anda Saat Ini: MEMBER AKTIF (Sisa Kuota:{' '}
+                {Number(memberQuotaInfo?.remainingKg ?? 60)} /{' '}
+                {Number(memberQuotaInfo?.quotaKg ?? 60)} Kg)
               </p>
             )}
           </div>
@@ -254,12 +335,37 @@ export default function ServicesSection({ scrollToSection, isMemberActive }) {
 
                 <div className="border-t border-dashed border-slate-200 mt-5 pt-4">
                   <div className="mb-4">
-                    {isMemberActive && item.isMemberIncluded ? (
+                    {isMemberActive &&
+                    item.title.toLowerCase().includes('reguler') ? (
                       <div className="flex items-center gap-2">
-                        <span className="text-xs line-through text-slate-400">{item.price}</span>
+                        <span className="text-xs line-through text-slate-400">
+                          {item.price}
+                        </span>
                         <span className="text-sm font-extrabold text-green-600 bg-green-50 px-2 py-0.5 rounded-lg border border-green-200">
                           GRATIS (Member)
                         </span>
+                      </div>
+                    ) : isMemberActive ? (
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs line-through text-slate-400">
+                            {item.isDollCard ? dollPrices[dollSize] : item.price}
+                          </span>
+                          <span className="text-base font-black text-amber-600">
+                            Rp{' '}
+                            {Math.round(
+                              parsePriceNumber(
+                                item.isDollCard ? dollPrices[dollSize] : item.price
+                              ) * 0.8
+                            ).toLocaleString('id-ID')}
+                          </span>
+                          <span className="text-xs text-slate-400 font-medium">
+                            {item.unit}
+                          </span>
+                          <span className="text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md">
+                            Diskon 20% Member
+                          </span>
+                        </div>
                       </div>
                     ) : item.isDollCard ? (
                       <div>
@@ -293,7 +399,16 @@ export default function ServicesSection({ scrollToSection, isMemberActive }) {
                   </div>
 
                   <button
-                    onClick={() => scrollToSection('portal')}
+                    onClick={() => {
+                      const targetTitle = item.isDollCard
+                        ? `Cuci Boneka ${dollSize.charAt(0).toUpperCase() + dollSize.slice(1)}`
+                        : item.title;
+                      if (onSelectService) {
+                        onSelectService(targetTitle);
+                      } else {
+                        scrollToSection('portal');
+                      }
+                    }}
                     className={`w-full py-3 rounded-xl text-xs font-bold text-white transition ${
                       item.color === 'pink'
                         ? 'bg-pink-500 hover:bg-pink-600'
@@ -310,7 +425,9 @@ export default function ServicesSection({ scrollToSection, isMemberActive }) {
 
         <div className="bg-sky-50 border border-sky-100 rounded-2xl p-5 text-center">
           <p className="text-xs sm:text-sm text-sky-800">
-            📌 <strong>Catatan Member:</strong> Layanan yang termasuk cakupan member hanya jenis cucian dengan hitungan <strong>kiloan (/kg)</strong>.
+            📌 <strong>Catatan Member:</strong> Member aktif menikmati{' '}
+            <strong>gratis Rp 0 untuk Cuci Kiloan Reguler hingga kuota 60 kg</strong>{' '}
+            dan <strong>diskon 20% semua layanan lainnya</strong> selama kuota masih tersedia (otomatis nonaktif saat 60 kg habis).
           </p>
         </div>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import zrLogo from '../assets/zr-logo.png';
 
 export default function Navbar({ scrollToSection, currentView, setCurrentView, activeSection }) {

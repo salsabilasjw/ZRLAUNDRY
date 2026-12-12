@@ -1,4 +1,4 @@
-const API_BASE_URL = '/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const TOKEN_KEY = 'zrl_cashier_token';
 
 // ==================== TOKEN ====================
@@ -68,15 +68,35 @@ const del = (path) =>
 
 export const publicApi = {
   getServices: () => get('/services'),
+
+  createOrder: (data) => post('/orders', data),
+
+  createQuickOrder: (data) => post('/orders/quick', data),
+
+  trackOrder: (receiptCode) =>
+    get(`/orders/track/${encodeURIComponent(receiptCode.trim())}`),
+
+  uploadOrderPaymentProof: (receiptCode, formData) =>
+    post(
+      `/orders/track/${encodeURIComponent(receiptCode.trim())}/proof`,
+      formData
+    ),
+
+  registerMember: (data) => post('/members', data),
+
+  checkMember: (phone) =>
+    get(`/members/check?phone=${encodeURIComponent(phone.trim())}`),
+
+  sendChatMessage: (message) => post('/chat', { message }),
 };
 
 // ==================== API KASIR ====================
 
 export const cashierApi = {
   // Auth
-  login: async (email, password) => {
+  login: async (username, password) => {
     const result = await post('/cashier/login', {
-      email,
+      username,
       password,
     });
 
@@ -140,4 +160,14 @@ export const cashierApi = {
 
   deleteMember: (id) =>
     del(`/cashier/members/${encodeURIComponent(id)}`),
+
+  // Staff (Owner & Kasir)
+  getStaff: () =>
+    get('/cashier/staff'),
+
+  createStaff: (data) =>
+    post('/cashier/staff', data),
+
+  updateStaff: (id, data) =>
+    patch(`/cashier/staff/${encodeURIComponent(id)}`, data),
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import Navbar from './components/Navbar';
 import Home from './components/Home';
 import CashierPOS from './components/CashierPOS';
@@ -9,9 +9,11 @@ export default function App() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('beranda');
 
-  // State Member (Temporari untuk frontend tanpa DB)
+  // State Member & Navigasi Cepat
   const [isMemberActive, setIsMemberActive] = useState(false);
-  const [memberExpiryDate, setMemberExpiryDate] = useState(null);
+  const [memberQuotaInfo, setMemberQuotaInfo] = useState(null);
+  const [selectedServiceRequest, setSelectedServiceRequest] = useState(null);
+  const [trackRequest, setTrackRequest] = useState(null);
 
   const scrollToSection = (id) => {
     setCurrentView('home');
@@ -22,6 +24,16 @@ export default function App() {
         element.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }, 50);
+  };
+
+  const handleSelectService = (title) => {
+    setSelectedServiceRequest({ title, ts: Date.now() });
+    scrollToSection('portal');
+  };
+
+  const handleQuickTrack = (receiptCode) => {
+    setTrackRequest({ receiptCode, ts: Date.now() });
+    scrollToSection('track');
   };
 
   return (
@@ -39,9 +51,13 @@ export default function App() {
             scrollToSection={scrollToSection}
             openAIChat={() => setIsChatOpen(true)}
             isMemberActive={isMemberActive}
-            memberExpiryDate={memberExpiryDate}
+            memberQuotaInfo={memberQuotaInfo}
             setIsMemberActive={setIsMemberActive}
-            setMemberExpiryDate={setMemberExpiryDate}
+            setMemberQuotaInfo={setMemberQuotaInfo}
+            selectedServiceRequest={selectedServiceRequest}
+            onSelectService={handleSelectService}
+            trackRequest={trackRequest}
+            onQuickTrack={handleQuickTrack}
           />
         ) : (
           <CashierPOS />

@@ -4,13 +4,30 @@ import { isDbConfigured, query } from './config/db.js';
 import serviceRoutes from './routes/serviceRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import memberRoutes from './routes/memberRoutes.js';
+import chatRoutes from './routes/chatRoutes.js';
 import cashierRoutes from './routes/cashierRoutes.js';
 
 const app = express();
 
+const allowedOrigins = [
+  ...(process.env.FRONTEND_URL || 'http://localhost:5173')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean),
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : null,
+].filter(Boolean);
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin ${origin} tidak diizinkan oleh CORS.`));
+    },
     credentials: true,
   })
 );
@@ -35,12 +52,13 @@ app.get('/api/health', async (_req, res) => {
   });
 });
 
-// Orang 1: Portal Pelanggan (Publik)
+// Portal Pelanggan (Publik)
 app.use('/api/services', serviceRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/members', memberRoutes);
+app.use('/api/chat', chatRoutes);
 
-// Orang 2: Portal Kasir & Operasional (Internal)
+// Portal Kasir & Operasional (Internal)
 app.use('/api/cashier', cashierRoutes);
 
 app.use((_req, res) => {
