@@ -5,6 +5,7 @@ import serviceRoutes from './routes/serviceRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import memberRoutes from './routes/memberRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
+import feedbackRoutes from './routes/feedbackRoutes.js';
 import cashierRoutes from './routes/cashierRoutes.js';
 
 const app = express();
@@ -57,6 +58,7 @@ app.use('/api/services', serviceRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/members', memberRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/feedback', feedbackRoutes);
 
 // Portal Kasir & Operasional (Internal)
 app.use('/api/cashier', cashierRoutes);

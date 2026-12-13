@@ -15,7 +15,7 @@ Aplikasi sudah di-deploy di Vercel dan terhubung ke database Supabase:
 | Role | Username | Password | Akses |
 | --- | --- | --- | --- |
 | Owner | `owner` | `owner1234` | Semua fitur, rekap omzet, kelola layanan, kelola akun staff |
-| Admin | `admin` | `admin123` | Antrian, kasir walk-in, member, kelola layanan, rekap omzet |
+| Admin | `admin` | `admin1234` | Antrian, kasir walk-in, member, kelola layanan, rekap omzet |
 | Kasir | `kasir` | `kasir1234` | Antrian pesanan, timbang ulang, kasir walk-in, verifikasi member |
 
 Untuk mencoba alur member, bisa langsung daftar akun baru di halaman `/member` (pilih metode Cash atau Transfer Bank), lalu aktifkan pembayarannya dari menu **Verifikasi Member** di `/kasir`.
@@ -24,7 +24,8 @@ Untuk mencoba alur member, bisa langsung daftar akun baru di halaman `/member` (
 
 **Pelanggan**
 - Daftar layanan & estimasi harga otomatis sesuai berat/jumlah.
-- Pemesanan laundry online (antar sendiri atau jemput-antar kurir) dan pesan kilat.
+- Pemesanan laundry online (antar sendiri atau jemput-antar kurir).
+- Jaminan layanan & form kritik/saran (bisa anonim) yang langsung masuk ke Owner.
 - Pelacakan status cucian lewat nomor resi (`ZRL-xxxx`) + upload bukti transfer susulan.
 - Chat bantuan otomatis untuk cek tarif, lacak resi, dan cek status member.
 

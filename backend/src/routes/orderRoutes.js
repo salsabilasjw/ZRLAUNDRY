@@ -16,8 +16,12 @@ router.post(
   createOrder
 );
 
-// Membuat pesanan cepat
-router.post('/quick', createQuickOrder);
+// Membuat pesanan cepat (mendukung Cash & Transfer Bank)
+router.post(
+  '/quick',
+  uploadPaymentProof.single('paymentProof'),
+  createQuickOrder
+);
 
 // Melacak pesanan berdasarkan kode resi
 router.get('/track/:receiptCode', trackOrder);

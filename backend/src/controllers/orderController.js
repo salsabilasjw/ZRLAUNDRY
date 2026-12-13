@@ -193,7 +193,13 @@ export async function createOrder(req, res, next) {
  */
 export async function createQuickOrder(req, res, next) {
   try {
-    const { customerName, customerPhone = '-', service, qty = 1 } = req.body;
+    const {
+      customerName,
+      customerPhone = '-',
+      service,
+      qty = 1,
+      paymentMethod = 'Cash (Tunai)',
+    } = req.body;
 
     if (
       typeof customerName !== 'string' ||
@@ -204,6 +210,13 @@ export async function createQuickOrder(req, res, next) {
       return res.status(400).json({
         success: false,
         message: 'customerName dan service wajib diisi.',
+      });
+    }
+
+    if (!ALLOWED_PAYMENT_METHODS.includes(paymentMethod)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Metode pembayaran tidak valid.',
       });
     }
 
@@ -227,6 +240,33 @@ export async function createQuickOrder(req, res, next) {
       remainingKg: activeMember?.remaining_kg || 0,
     });
 
+    const effectivePaymentMethod = pricing.isMemberFree
+      ? 'Cash (Tunai)'
+      : paymentMethod;
+
+    let paymentProofUrl = null;
+    if (
+      !pricing.isMemberFree &&
+      effectivePaymentMethod === 'Transfer Bank' &&
+      req.file
+    ) {
+      const ext =
+        req.file.originalname?.split('.').pop()?.toLowerCase() || 'jpg';
+      const filePath = `proofs/quick-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 8)}.${ext}`;
+
+      const { error: uploadErr } = await supabase.storage
+        .from('payment-proofs')
+        .upload(filePath, req.file.buffer, {
+          contentType: req.file.mimetype,
+          upsert: false,
+        });
+
+      if (uploadErr) throw uploadErr;
+      paymentProofUrl = filePath;
+    }
+
     const receiptCode = generateCode('ZRL', 4);
     const paymentStatus = pricing.isMemberFree ? 'Lunas' : 'Belum Lunas';
 
@@ -236,11 +276,11 @@ export async function createQuickOrder(req, res, next) {
           receipt_code, source, customer_name, customer_phone,
           service_name, qty, unit_price, total_nominal,
           is_member_free, member_id, member_used_kg,
-          status, payment_status, payment_method, order_date
+          status, payment_status, payment_method, payment_proof_url, order_date
         )
        VALUES (
           $1, 'quick', $2, $3, $4, $5, $6, $7,
-          $8, $9, $10, 'Pending', $11, 'Cash (Tunai)', CURRENT_DATE
+          $8, $9, $10, 'Pending', $11, $12, $13, CURRENT_DATE
        )
        RETURNING *`,
       [
@@ -255,6 +295,8 @@ export async function createQuickOrder(req, res, next) {
         activeMember?.id || null,
         pricing.memberUsedKg,
         paymentStatus,
+        effectivePaymentMethod,
+        paymentProofUrl,
       ]
     );
 

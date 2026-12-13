@@ -8,8 +8,8 @@ export const OUTLET_CONFIG = {
     'Jl. Medan - Banda Aceh, Alue Dua, Kec. Langsa Baro, Kota Langsa, Aceh 24452',
   bankAccounts: [
     import.meta.env.VITE_BANK_1 ||
-      'BCA: 1234-5678-90 a.n. ZR-Laundry (ganti di frontend/.env)',
+      'BCA: 1234-5678-90 a.n. ZR-Laundry',
     import.meta.env.VITE_BANK_2 ||
-      'Mandiri: 9876-5432-10 a.n. ZR-Laundry (ganti di frontend/.env)',
+      'Mandiri: 9876-5432-10 a.n. ZR-Laundry',
   ].filter(Boolean),
 };

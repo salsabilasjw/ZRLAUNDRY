@@ -31,6 +31,12 @@ import {
 } from '../controllers/memberController.js';
 
 import {
+  deleteFeedback,
+  getAllFeedbacks,
+  markFeedbackRead,
+} from '../controllers/feedbackController.js';
+
+import {
   loginRateLimiter,
   requireAdminOrOwner,
   requireCashierAuth,
@@ -62,6 +68,11 @@ router.get('/summary', requireAdminOrOwner, getCashierSummary);
 router.get('/staff', requireOwnerRole, getStaffList);
 router.post('/staff', requireOwnerRole, createStaffAccount);
 router.patch('/staff/:id', requireOwnerRole, updateStaffProfile);
+
+// Kritik & saran pelanggan (khusus Owner)
+router.get('/feedbacks', requireOwnerRole, getAllFeedbacks);
+router.patch('/feedbacks/:id', requireOwnerRole, markFeedbackRead);
+router.delete('/feedbacks/:id', requireOwnerRole, deleteFeedback);
 
 // Daftar pesanan (owner, admin, cashier)
 router.get('/orders', getAllOrders);

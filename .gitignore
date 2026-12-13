@@ -27,3 +27,5 @@ dist-ssr
 *.sln
 *.sw?
 .env*
+USER_MANUAL.md
+USER_MANUAL_ZRLAUNDRY.docx

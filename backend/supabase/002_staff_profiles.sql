@@ -49,12 +49,12 @@ ALTER TABLE public.staff_profiles ENABLE ROW LEVEL SECURITY;
 -- Seed 3 akun default (password di-hash bcrypt menggunakan pgcrypto):
 -- 1. owner / owner1234
 -- 2. kasir / kasir1234
--- 3. admin / admin123
+-- 3. admin / admin1234
 INSERT INTO public.staff_profiles (username, name, phone, password_hash, role, is_active)
 VALUES
   ('owner', 'Owner ZR Laundry', '-', crypt('owner1234', gen_salt('bf')), 'owner', TRUE),
   ('kasir', 'Kasir ZR Laundry', '-', crypt('kasir1234', gen_salt('bf')), 'cashier', TRUE),
-  ('admin', 'Admin ZR Laundry', '-', crypt('admin123', gen_salt('bf')), 'admin', TRUE)
+  ('admin', 'Admin ZR Laundry', '-', crypt('admin1234', gen_salt('bf')), 'admin', TRUE)
 ON CONFLICT (username) DO UPDATE
 SET
   password_hash = EXCLUDED.password_hash,

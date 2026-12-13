@@ -55,13 +55,12 @@ export default function PortalAndTrackSection({
   const [isUploadingLateProof, setIsUploadingLateProof] = useState(false);
   const [lateProofMessage, setLateProofMessage] = useState('');
 
-  // Pesan Cepat
-  const [quickNama, setQuickNama] = useState('');
-  const [quickWhatsapp, setQuickWhatsapp] = useState('');
-  const [quickLayanan, setQuickLayanan] = useState(DEFAULT_SERVICE_OPTIONS[0]);
-  const [quickQty, setQuickQty] = useState('1');
-  const [quickPesananBerhasil, setQuickPesananBerhasil] = useState(null);
-  const [isQuickSubmitting, setIsQuickSubmitting] = useState(false);
+  // Jaminan Layanan & Kritik / Saran Anonim (masuk ke Owner)
+  const [feedbackName, setFeedbackName] = useState('');
+  const [feedbackRating, setFeedbackRating] = useState(5);
+  const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [isSendingFeedback, setIsSendingFeedback] = useState(false);
+  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
 
   const parseUnitPrice = (label = '') => {
     const match = String(label).match(/Rp\s?([\d.]+)/i);
@@ -106,7 +105,6 @@ export default function PortalAndTrackSection({
           );
           setServiceOptions(labels);
           setLayanan(labels[0]);
-          setQuickLayanan(labels[0]);
         }
       })
       .catch(() => {
@@ -359,41 +357,30 @@ export default function PortalAndTrackSection({
     }
   };
 
-  // Handler pesan kilat
-  const handleQuickOrderSubmit = async (e) => {
+  // Handler kirim kritik & saran (bisa anonim) ke Owner
+  const handleFeedbackSubmit = async (e) => {
     e.preventDefault();
 
-    if (!quickNama.trim() || !quickWhatsapp.trim()) {
-      alert('Masukkan nama dan nomor WhatsApp Anda terlebih dahulu!');
+    if (feedbackMessage.trim().length < 3) {
+      alert('Tuliskan kritik atau saran minimal 3 karakter.');
       return;
     }
 
-    const parsedQuickQty = Number(quickQty) > 0 ? Number(quickQty) : 1;
-
     try {
-      setIsQuickSubmitting(true);
-      const result = await publicApi.createQuickOrder({
-        customerName: quickNama.trim(),
-        customerPhone: quickWhatsapp.trim(),
-        service: quickLayanan,
-        qty: parsedQuickQty,
+      setIsSendingFeedback(true);
+      await publicApi.submitFeedback({
+        senderName: feedbackName.trim() || 'Anonim',
+        rating: feedbackRating,
+        message: feedbackMessage.trim(),
       });
-
-      setQuickPesananBerhasil({
-        nama: result.data.customer_name,
-        layanan: result.data.service_name,
-        qty: result.data.qty,
-        totalNominal: result.data.total_nominal,
-        resi: result.data.receipt_code,
-      });
-      setQuickNama('');
-      setQuickWhatsapp('');
-      setQuickQty('1');
+      setFeedbackSubmitted(true);
+      setFeedbackName('');
+      setFeedbackRating(5);
+      setFeedbackMessage('');
     } catch (error) {
-      console.error('Pesan kilat gagal:', error);
-      alert(error.message || 'Gagal membuat pesan kilat.');
+      alert(error.message || 'Gagal mengirim kritik & saran.');
     } finally {
-      setIsQuickSubmitting(false);
+      setIsSendingFeedback(false);
     }
   };
 
@@ -1010,103 +997,109 @@ export default function PortalAndTrackSection({
             )}
           </div>
 
-          {/* PESAN KILAT */}
-          <div className="bg-white p-6 rounded-3xl shadow-md border border-pink-100 space-y-4 flex-1 min-h-0">
-            <div className="w-12 h-12 bg-sky-50 rounded-2xl flex items-center justify-center text-2xl">
-              ⚡
+          {/* JAMINAN LAYANAN & KRITIK / SARAN ANONIM */}
+          <div className="bg-white p-6 rounded-3xl shadow-md border border-amber-100 space-y-4 flex-1 min-h-0 flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 bg-amber-50 rounded-2xl flex items-center justify-center text-xl shrink-0">
+                  ⭐
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-800">
+                    Jaminan Layanan &amp; Masukan
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Kualitas terjaga &amp; kotak kritik/saran langsung ke Owner.
+                  </p>
+                </div>
+              </div>
+
+              <ul className="space-y-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-2xl p-3.5">
+                <li className="flex items-center gap-2">
+                  <span className="text-emerald-600 font-bold">✓</span>
+                  <span>Pakaian tidak dicampur dengan pelanggan lain</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-emerald-600 font-bold">✓</span>
+                  <span>Setrika uap rapi &amp; pewangi tahan lama</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-emerald-600 font-bold">✓</span>
+                  <span>Estimasi pengerjaan tepat waktu &amp; transparan</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-emerald-600 font-bold">✓</span>
+                  <span>Lacak progres cucian real-time lewat resi</span>
+                </li>
+              </ul>
             </div>
 
-            <div>
-              <h3 className="text-lg font-black text-slate-800">
-                Pesan Kilat
-              </h3>
-
-              <p className="text-xs text-slate-500 mt-1">
-                Buat pesanan dengan lebih praktis.
-              </p>
-            </div>
-
-            {quickPesananBerhasil ? (
-              <div className="bg-green-50 border border-green-200 p-4 rounded-xl text-center space-y-2">
-                <p className="text-sm font-bold text-green-800">
-                  Pesanan Berhasil!
+            {feedbackSubmitted ? (
+              <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-center space-y-2">
+                <p className="text-sm font-extrabold text-emerald-800">
+                  ✅ Masukan Terkirim ke Owner!
                 </p>
-
-                <p className="text-xs text-slate-600">
-                  Resi:{' '}
-                  <strong className="text-sky-600">
-                    {quickPesananBerhasil.resi}
-                  </strong>
-                  {quickPesananBerhasil.totalNominal !== undefined && (
-                    <>
-                      {' | '}Estimasi:{' '}
-                      <strong>
-                        Rp {Number(quickPesananBerhasil.totalNominal).toLocaleString('id-ID')}
-                      </strong>
-                    </>
-                  )}
+                <p className="text-xs text-emerald-700">
+                  Terima kasih sudah membantu ZR Laundry menjadi lebih baik.
                 </p>
-
                 <button
                   type="button"
-                  onClick={() => setQuickPesananBerhasil(null)}
-                  className="text-xs text-sky-600 underline font-bold"
+                  onClick={() => setFeedbackSubmitted(false)}
+                  className="text-xs font-bold text-sky-700 underline"
                 >
-                  Pesan Lagi
+                  Kirim Kritik / Saran Lain
                 </button>
               </div>
             ) : (
-              <form
-                onSubmit={handleQuickOrderSubmit}
-                className="space-y-3"
-              >
+              <form onSubmit={handleFeedbackSubmit} className="space-y-2.5 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-700">
+                    💬 Kirim Kritik &amp; Saran
+                  </label>
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setFeedbackRating(star)}
+                        className={`text-base leading-none transition ${
+                          star <= feedbackRating
+                            ? 'text-amber-400 scale-105'
+                            : 'text-slate-300'
+                        }`}
+                        title={`Rating ${star} bintang`}
+                      >
+                        ★
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <input
                   type="text"
-                  value={quickNama}
-                  onChange={(e) => setQuickNama(e.target.value)}
-                  placeholder="Nama Anda"
-                  className={inputStyle}
-                  required
+                  value={feedbackName}
+                  onChange={(e) => setFeedbackName(e.target.value)}
+                  placeholder="Nama (kosongkan untuk Anonim)"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-amber-400 focus:bg-white transition"
                 />
 
-                <input
-                  type="tel"
-                  value={quickWhatsapp}
-                  onChange={(e) => setQuickWhatsapp(e.target.value)}
-                  placeholder="No. WhatsApp (08xxx)"
-                  className={inputStyle}
-                  required
-                />
-
-                <select
-                  value={quickLayanan}
-                  onChange={(e) => setQuickLayanan(e.target.value)}
-                  className={inputStyle}
-                >
-                  {serviceOptions.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-
-                <input
-                  type="number"
-                  min="0.5"
-                  step="0.5"
-                  value={quickQty}
-                  onChange={(e) => setQuickQty(e.target.value)}
-                  placeholder="Perkiraan Berat / Qty (mis. 2 Kg)"
-                  className={inputStyle}
+                <textarea
+                  rows={3}
+                  value={feedbackMessage}
+                  onChange={(e) => setFeedbackMessage(e.target.value)}
+                  placeholder="Tulis kritik, saran, atau ulasan layanan kami..."
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-amber-400 focus:bg-white transition resize-none"
                   required
                 />
 
                 <button
                   type="submit"
-                  disabled={isQuickSubmitting}
-                  className="w-full bg-pink-500 hover:bg-pink-600 disabled:bg-slate-400 text-white py-3.5 rounded-xl font-bold text-sm transition"
+                  disabled={isSendingFeedback}
+                  className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-95 disabled:opacity-60 text-white py-3 rounded-xl font-extrabold text-xs shadow-sm transition"
                 >
-                  {isQuickSubmitting ? 'Memproses...' : 'Pesan Cepat →'}
+                  {isSendingFeedback
+                    ? 'Mengirim...'
+                    : '📩 Kirim Kritik & Saran (Anonim OK)'}
                 </button>
               </form>
             )}

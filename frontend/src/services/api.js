@@ -101,6 +101,8 @@ export const publicApi = {
     get(`/members/check?phone=${encodeURIComponent(phone.trim())}`),
 
   sendChatMessage: (message) => post('/chat', { message }),
+
+  submitFeedback: (data) => post('/feedback', data),
 };
 
 // ==================== API KASIR ====================
@@ -183,6 +185,16 @@ export const cashierApi = {
 
   updateStaff: (id, data) =>
     patch(`/cashier/staff/${encodeURIComponent(id)}`, data),
+
+  // Feedback (Khusus Owner)
+  getFeedbacks: () =>
+    get('/cashier/feedbacks'),
+
+  markFeedbackRead: (id, isRead = true) =>
+    patch(`/cashier/feedbacks/${encodeURIComponent(id)}`, { isRead }),
+
+  deleteFeedback: (id) =>
+    del(`/cashier/feedbacks/${encodeURIComponent(id)}`),
 };
 
 // ==================== API MEMBER ====================

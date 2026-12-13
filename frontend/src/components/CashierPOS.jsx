@@ -153,6 +153,9 @@ export default function CashierPOS({ onBackToHome }) {
   const [editingPasswordStaffId, setEditingPasswordStaffId] = useState(null);
   const [editingStaffNewPassword, setEditingStaffNewPassword] = useState('');
 
+  const [feedbacks, setFeedbacks] = useState([]);
+  const [feedbacksLoading, setFeedbacksLoading] = useState(false);
+
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [receiptData, setReceiptData] = useState(null);
@@ -397,6 +400,42 @@ export default function CashierPOS({ onBackToHome }) {
 
   // ==================== STAFF (OWNER) ====================
 
+  const loadFeedbacks = useCallback(async () => {
+    await Promise.resolve();
+    setFeedbacksLoading(true);
+    try {
+      const result = await cashierApi.getFeedbacks();
+      setFeedbacks(result.data || []);
+    } catch (error) {
+      alert(error.message || 'Gagal mengambil daftar kritik & saran.');
+    } finally {
+      setFeedbacksLoading(false);
+    }
+  }, []);
+
+  const handleToggleFeedbackRead = async (fb) => {
+    try {
+      await cashierApi.markFeedbackRead(fb.id, !fb.is_read);
+      setFeedbacks((prev) =>
+        prev.map((item) =>
+          item.id === fb.id ? { ...item, is_read: !fb.is_read } : item
+        )
+      );
+    } catch (error) {
+      alert(error.message || 'Gagal memperbarui status masukan.');
+    }
+  };
+
+  const handleDeleteFeedback = async (fb) => {
+    if (!window.confirm('Hapus kritik/saran ini?')) return;
+    try {
+      await cashierApi.deleteFeedback(fb.id);
+      setFeedbacks((prev) => prev.filter((item) => item.id !== fb.id));
+    } catch (error) {
+      alert(error.message || 'Gagal menghapus kritik/saran.');
+    }
+  };
+
   const loadStaff = useCallback(async () => {
     await Promise.resolve();
     setStaffLoading(true);
@@ -617,7 +656,16 @@ export default function CashierPOS({ onBackToHome }) {
         loadStaff();
       });
     }
-  }, [isLoggedIn, activeTab, staffProfile?.role, loadMembers, loadStaff]);
+    if (
+      isLoggedIn &&
+      staffProfile?.role === 'owner' &&
+      (activeTab === 'feedbacks' || activeTab === 'dashboard')
+    ) {
+      Promise.resolve().then(() => {
+        loadFeedbacks();
+      });
+    }
+  }, [isLoggedIn, activeTab, staffProfile?.role, loadMembers, loadStaff, loadFeedbacks]);
 
   // ==================== LOGIN ====================
 
@@ -651,6 +699,7 @@ export default function CashierPOS({ onBackToHome }) {
     setIsLoggedIn(false);
     setStaffProfile(null);
     setStaffList([]);
+    setFeedbacks([]);
     setUsername('');
     setPassword('');
     setOrders([]);
@@ -1150,8 +1199,15 @@ export default function CashierPOS({ onBackToHome }) {
     ...(isAdminOrOwner
       ? [{ id: 'services', label: 'Kelola Layanan', icon: '🧺' }]
       : []),
-    ...(isOwner ? [{ id: 'staff', label: 'Kelola Staff', icon: '🛡️' }] : []),
+    ...(isOwner
+      ? [
+          { id: 'staff', label: 'Kelola Staff', icon: '🛡️' },
+          { id: 'feedbacks', label: 'Kritik & Saran', icon: '💬' },
+        ]
+      : []),
   ];
+
+  const unreadFeedbackCount = feedbacks.filter((f) => !f.is_read).length;
 
   const activeMenuLabel =
     menuItems.find((m) => m.id === activeTab)?.label || 'Dashboard';
@@ -1166,6 +1222,8 @@ export default function CashierPOS({ onBackToHome }) {
       loadMembers();
     } else if (activeTab === 'staff') {
       loadStaff();
+    } else if (activeTab === 'feedbacks') {
+      loadFeedbacks();
     } else {
       loadDashboard();
     }
@@ -1223,6 +1281,13 @@ export default function CashierPOS({ onBackToHome }) {
             bg: 'bg-indigo-50 text-indigo-600',
             actionType: 'tab',
             target: 'staff',
+          },
+          {
+            label: 'Kritik & Saran',
+            icon: '💬',
+            bg: 'bg-orange-50 text-orange-600',
+            actionType: 'tab',
+            target: 'feedbacks',
           },
         ]
       : []),
@@ -1455,6 +1520,11 @@ export default function CashierPOS({ onBackToHome }) {
                 {item.id === 'antrian' && pesananAktifCount > 0 && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300">
                     {pesananAktifCount}
+                  </span>
+                )}
+                {item.id === 'feedbacks' && unreadFeedbackCount > 0 && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/25 text-amber-300">
+                    {unreadFeedbackCount}
                   </span>
                 )}
               </button>
@@ -3141,6 +3211,102 @@ export default function CashierPOS({ onBackToHome }) {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* TAB KRITIK & SARAN (KHUSUS OWNER) */}
+
+      {activeTab === 'feedbacks' && isOwner && (
+        <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+          <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">
+                💬 Kritik, Saran &amp; Ulasan Pelanggan ({feedbacks.length})
+              </h3>
+              <p className="text-xs text-slate-500">
+                Masukan dari halaman depan (termasuk pengirim anonim) hanya dapat dilihat oleh Owner.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadFeedbacks}
+              disabled={feedbacksLoading}
+              className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-xl text-xs font-bold"
+            >
+              {feedbacksLoading ? 'Memuat...' : '↻ Muat Ulang'}
+            </button>
+          </div>
+
+          {feedbacksLoading ? (
+            <p className="p-6 text-center text-xs text-slate-500">
+              Mengambil kritik &amp; saran...
+            </p>
+          ) : feedbacks.length === 0 ? (
+            <p className="p-6 text-center text-xs text-slate-500">
+              Belum ada kritik atau saran dari pelanggan.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {feedbacks.map((fb) => (
+                <div
+                  key={fb.id}
+                  className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 ${
+                    fb.is_read ? 'bg-white' : 'bg-amber-50/40'
+                  }`}
+                >
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-extrabold text-slate-900">
+                        {fb.sender_name || 'Anonim'}
+                      </span>
+                      <span className="text-xs text-amber-500 font-bold">
+                        {'★'.repeat(Number(fb.rating || 5))}
+                        <span className="text-slate-300">
+                          {'★'.repeat(Math.max(0, 5 - Number(fb.rating || 5)))}
+                        </span>
+                      </span>
+                      {!fb.is_read && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                          Baru
+                        </span>
+                      )}
+                      <span className="text-[10px] text-slate-400">
+                        {new Date(fb.created_at).toLocaleString('id-ID', {
+                          timeZone: 'Asia/Jakarta',
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                      {fb.message}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFeedbackRead(fb)}
+                      className={`px-3 py-1.5 rounded-lg font-bold text-xs transition ${
+                        fb.is_read
+                          ? 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
+                      }`}
+                    >
+                      {fb.is_read ? 'Sudah Dibaca' : '✓ Tandai Dibaca'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFeedback(fb)}
+                      className="bg-red-50 hover:bg-red-100 text-red-600 px-3 py-1.5 rounded-lg font-bold text-xs transition"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
           </div>
