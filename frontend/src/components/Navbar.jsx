@@ -1,12 +1,24 @@
 import { useState } from 'react';
 import zrLogo from '../assets/zr-logo.png';
 
-export default function Navbar({ scrollToSection, currentView, setCurrentView, activeSection }) {
+export default function Navbar({
+  scrollToSection,
+  currentView,
+  openMemberPortal,
+  loggedInMember,
+}) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const handleNavClick = (sectionId) => {
     scrollToSection(sectionId);
-    setIsMobileMenuOpen(false); // Tutup menu mobile setelah diklik
+    setIsMobileMenuOpen(false);
+  };
+
+  const handleMemberClick = () => {
+    if (openMemberPortal) {
+      openMemberPortal('login');
+    }
+    setIsMobileMenuOpen(false);
   };
 
   return (
@@ -37,26 +49,22 @@ export default function Navbar({ scrollToSection, currentView, setCurrentView, a
 
         {/* Tombol Aksi Kanan (Desktop) */}
         <div className="hidden md:flex items-center gap-2 lg:gap-3 flex-shrink-0">
-          <button 
-            onClick={() => handleNavClick('portal')}
-            className={`text-xs font-bold px-4 py-2.5 rounded-xl border transition flex items-center gap-1.5 ${
-              currentView === 'home' && activeSection === 'portal'
-                ? 'bg-blue-600 text-white border-blue-600 shadow-md'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
+          <button
+            onClick={handleMemberClick}
+            className={`text-xs font-extrabold px-4 py-2.5 rounded-xl border transition flex items-center gap-2 ${
+              currentView === 'member'
+                ? 'bg-gradient-to-r from-[#026aa7] to-[#0294a5] text-white border-transparent shadow-md'
+                : loggedInMember
+                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                  : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-95 text-white border-transparent shadow-sm'
             }`}
           >
-            📱 Portal Pelanggan
-          </button>
-
-          <button 
-            onClick={() => { setCurrentView('cashier'); setIsMobileMenuOpen(false); }}
-            className={`text-xs font-bold px-4 py-2.5 rounded-xl border transition flex items-center gap-1.5 ${
-              currentView === 'cashier'
-                ? 'bg-blue-600 text-white border-blue-600 shadow-md'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
-            }`}
-          >
-            💻 Dashboard Kasir
+            <span>👑</span>
+            <span>
+              {loggedInMember
+                ? `Member: ${loggedInMember.name.split(' ')[0]}`
+                : 'Login Member'}
+            </span>
           </button>
         </div>
 
@@ -87,26 +95,18 @@ export default function Navbar({ scrollToSection, currentView, setCurrentView, a
           </div>
 
           <div className="pt-2 flex flex-col gap-2">
-            <button 
-              onClick={() => handleNavClick('portal')}
-              className={`w-full text-xs font-bold px-4 py-2.5 rounded-xl border text-center ${
-                currentView === 'home' && activeSection === 'portal'
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'bg-slate-100 text-slate-700 border-slate-200'
+            <button
+              onClick={handleMemberClick}
+              className={`w-full text-xs font-extrabold px-4 py-2.5 rounded-xl border text-center ${
+                currentView === 'member'
+                  ? 'bg-gradient-to-r from-[#026aa7] to-[#0294a5] text-white border-transparent'
+                  : 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-transparent'
               }`}
             >
-              📱 Portal Pelanggan
-            </button>
-
-            <button 
-              onClick={() => { setCurrentView('cashier'); setIsMobileMenuOpen(false); }}
-              className={`w-full text-xs font-bold px-4 py-2.5 rounded-xl border text-center ${
-                currentView === 'cashier'
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-            >
-              💻 Dashboard Kasir
+              👑{' '}
+              {loggedInMember
+                ? `Akun Member (${loggedInMember.name.split(' ')[0]})`
+                : 'Login / Daftar Member'}
             </button>
           </div>
         </div>

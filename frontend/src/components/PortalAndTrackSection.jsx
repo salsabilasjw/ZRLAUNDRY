@@ -26,10 +26,11 @@ export default function PortalAndTrackSection({
   setMemberQuotaInfo,
   selectedServiceRequest,
   trackRequest,
+  onOpenMemberPage,
+  loggedInMember,
 }) {
-  const [jenisTransaksi, setJenisTransaksi] = useState('laundry');
-  const [nama, setNama] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
+  const [nama, setNama] = useState(loggedInMember?.name || '');
+  const [whatsapp, setWhatsapp] = useState(loggedInMember?.phone || '');
   const [serviceOptions, setServiceOptions] = useState(DEFAULT_SERVICE_OPTIONS);
   const [layanan, setLayanan] = useState(DEFAULT_SERVICE_OPTIONS[0]);
   const [qty, setQty] = useState('1');
@@ -113,6 +114,15 @@ export default function PortalAndTrackSection({
       });
   }, []);
 
+  // Sinkronkan nama & WA otomatis jika pelanggan sedang login sebagai Member
+  useEffect(() => {
+    if (!loggedInMember?.name && !loggedInMember?.phone) return;
+    Promise.resolve().then(() => {
+      if (loggedInMember.name) setNama((prev) => prev || loggedInMember.name);
+      if (loggedInMember.phone) setWhatsapp((prev) => prev || loggedInMember.phone);
+    });
+  }, [loggedInMember]);
+
   // Otomatis pilih layanan saat user klik "Pesan Layanan" dari kartu layanan
   useEffect(() => {
     if (!selectedServiceRequest?.title) return;
@@ -124,7 +134,6 @@ export default function PortalAndTrackSection({
 
     Promise.resolve().then(() => {
       setLayanan(matched);
-      setJenisTransaksi('laundry');
       setPesananBerhasil(null);
     });
   }, [selectedServiceRequest, serviceOptions]);
@@ -260,41 +269,6 @@ export default function PortalAndTrackSection({
     setBuktiTransferName(file.name);
   };
 
-  // Pendaftaran member ke backend
-  const handleMemberSubmit = async () => {
-    if (paymentMethod === 'Transfer Bank' && !buktiTransferFile) {
-      alert('Mohon unggah bukti transfer terlebih dahulu!');
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append('name', nama);
-    formData.append('phone', whatsapp);
-    formData.append('paymentMethod', paymentMethod);
-
-    if (buktiTransferFile) {
-      formData.append('paymentProof', buktiTransferFile);
-    }
-
-    try {
-      setIsSubmitting(true);
-      const result = await publicApi.registerMember(formData);
-
-      setPesananBerhasil({
-        nama: result.data.name,
-        layanan: 'Paket Langganan Member (Kuota 60 Kg)',
-        resi: result.data.member_code,
-        paymentMethod: result.data.payment_method,
-        isMemberOrder: true,
-      });
-    } catch (error) {
-      console.error('Pendaftaran member gagal:', error);
-      alert(error.message || 'Terjadi kesalahan saat mendaftar member.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   // Handler pemesanan utama
   const handleOrderSubmit = async (e) => {
     e.preventDefault();
@@ -305,16 +279,11 @@ export default function PortalAndTrackSection({
     }
 
     if (
-      !(jenisTransaksi === 'laundry' && isFreeMemberOrder) &&
+      !isFreeMemberOrder &&
       paymentMethod === 'Transfer Bank' &&
       !buktiTransferFile
     ) {
       alert('Mohon unggah bukti transfer yang valid terlebih dahulu!');
-      return;
-    }
-
-    if (jenisTransaksi === 'member') {
-      await handleMemberSubmit();
       return;
     }
 
@@ -478,10 +447,10 @@ export default function PortalAndTrackSection({
 
                 <div>
                   <h3 className="text-xl font-black">
-                    Portal Pembayaran & Pesanan
+                    Form Pemesanan & Pembayaran
                   </h3>
                   <p className="text-sky-100 text-xs mt-0.5">
-                    Isi data transaksi atau pendaftaran member aktif.
+                    Pesan layanan laundry online dengan mudah. Member aktif otomatis gratis/diskon.
                   </p>
                 </div>
               </div>
@@ -591,38 +560,27 @@ export default function PortalAndTrackSection({
                   onSubmit={handleOrderSubmit}
                   className="space-y-5"
                 >
-                  {/* Kategori Transaksi */}
-                  <div>
-                    <label className={labelStyle}>
-                      Kategori Pemesanan
-                    </label>
-
-                    <div className="grid grid-cols-2 gap-3">
+                  {/* Info Akses Halaman Member */}
+                  {onOpenMemberPage && (
+                    <div className="bg-amber-50/80 border border-amber-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs text-amber-900 font-semibold">
+                        {loggedInMember
+                          ? `👑 Login sebagai Member ${loggedInMember.name} (${loggedInMember.phone})`
+                          : '👑 Ingin daftar Paket Member 60 Kg atau login akun member?'}
+                      </p>
                       <button
                         type="button"
-                        onClick={() => setJenisTransaksi('laundry')}
-                        className={`py-3 px-4 rounded-xl text-xs font-bold border transition ${
-                          jenisTransaksi === 'laundry'
-                            ? 'bg-blue-600 text-white border-blue-600 shadow'
-                            : 'bg-slate-50 text-slate-600 border-slate-200'
-                        }`}
+                        onClick={() =>
+                          onOpenMemberPage(loggedInMember ? 'login' : 'register')
+                        }
+                        className="text-xs font-extrabold text-amber-700 hover:text-amber-900 underline"
                       >
-                        🧺 Laundry Biasa
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setJenisTransaksi('member')}
-                        className={`py-3 px-4 rounded-xl text-xs font-bold border transition ${
-                          jenisTransaksi === 'member'
-                            ? 'bg-amber-500 text-white border-amber-500 shadow'
-                            : 'bg-slate-50 text-slate-600 border-slate-200'
-                        }`}
-                      >
-                        👑 Langganan Member (Rp 150rb)
+                        {loggedInMember
+                          ? 'Kelola Akun Member →'
+                          : 'Buka Halaman Member →'}
                       </button>
                     </div>
-                  </div>
+                  )}
 
                   {/* Nama */}
                   <div>
@@ -658,7 +616,6 @@ export default function PortalAndTrackSection({
                   </div>
 
                   {/* Pilihan Layanan */}
-                  {jenisTransaksi === 'laundry' ? (
                     <div>
                       <label className={labelStyle}>
                         Pilih Layanan
@@ -792,21 +749,9 @@ export default function PortalAndTrackSection({
                         />
                       </div>
                     </div>
-                  ) : (
-                    <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl space-y-1">
-                      <p className="text-xs font-bold text-amber-800">
-                        Paket Langganan Member (Kuota Maksimal 60 Kg)
-                      </p>
-
-                      <p className="text-xs text-amber-700">
-                        Bebas biaya cuci kiloan reguler hingga total 60 kg &amp; diskon 20%
-                        layanan lain selama kuota masih tersedia. Jika kuota 60 kg habis, member otomatis mati dan dapat berlangganan lagi.
-                      </p>
-                    </div>
-                  )}
 
                   {/* Metode Pembayaran (disembunyikan bila gratis member Rp 0) */}
-                  {jenisTransaksi === 'laundry' && isFreeMemberOrder ? (
+                  {isFreeMemberOrder ? (
                     <div className="bg-green-50 border border-green-200 rounded-2xl p-4 text-xs text-green-800 font-bold flex items-center gap-2">
                       <span>🆓</span>
                       <span>
@@ -888,12 +833,8 @@ export default function PortalAndTrackSection({
                     className="w-full bg-pink-500 hover:bg-pink-600 disabled:bg-slate-400 disabled:cursor-not-allowed text-white p-4 rounded-xl font-extrabold text-sm shadow-md transition hover:-translate-y-0.5"
                   >
                     {isSubmitting
-                      ? jenisTransaksi === 'member'
-                        ? 'Mengirim Pendaftaran...'
-                        : 'Mengirim Pesanan...'
-                      : jenisTransaksi === 'member'
-                        ? 'Daftar Member Sekarang →'
-                        : 'Kirim Pesanan Sekarang →'}
+                      ? 'Mengirim Pesanan...'
+                      : 'Kirim Pesanan Sekarang →'}
                   </button>
                 </form>
               )}

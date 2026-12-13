@@ -148,6 +148,7 @@ export default function ServicesSection({
   isMemberActive,
   memberQuotaInfo,
   onSelectService,
+  onOpenMemberPage,
 }) {
   const [dollSize, setDollSize] = useState('kecil');
   const [dollPrices, setDollPrices] = useState(DEFAULT_DOLL_PRICES);
@@ -268,10 +269,14 @@ export default function ServicesSection({
           </div>
           
           <button
-            onClick={() => scrollToSection('portal')}
+            onClick={() =>
+              onOpenMemberPage
+                ? onOpenMemberPage(isMemberActive ? 'login' : 'register')
+                : scrollToSection('portal')
+            }
             className="bg-white text-orange-600 hover:bg-amber-50 font-black px-6 py-3.5 rounded-2xl text-sm shadow-md transition hover:scale-105 shrink-0"
           >
-            {isMemberActive ? 'Perpanjang Member →' : 'Daftar Member Sekarang →'}
+            {isMemberActive ? 'Buka Akun Member →' : 'Daftar Member Sekarang →'}
           </button>
         </div>
 

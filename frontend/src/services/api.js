@@ -1,5 +1,6 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const TOKEN_KEY = 'zrl_cashier_token';
+const MEMBER_TOKEN_KEY = 'zrl_member_token';
 
 // ==================== TOKEN ====================
 
@@ -13,6 +14,18 @@ export const setAuthToken = (token) => {
 
 export const removeAuthToken = () => {
   localStorage.removeItem(TOKEN_KEY);
+};
+
+export const getMemberToken = () => {
+  return localStorage.getItem(MEMBER_TOKEN_KEY);
+};
+
+export const setMemberToken = (token) => {
+  localStorage.setItem(MEMBER_TOKEN_KEY, token);
+};
+
+export const removeMemberToken = () => {
+  localStorage.removeItem(MEMBER_TOKEN_KEY);
 };
 
 // ==================== REQUEST ====================
@@ -170,4 +183,72 @@ export const cashierApi = {
 
   updateStaff: (id, data) =>
     patch(`/cashier/staff/${encodeURIComponent(id)}`, data),
+};
+
+// ==================== API MEMBER ====================
+
+async function memberRequest(path, options = {}) {
+  const token = getMemberToken();
+  const isFormData = options.body instanceof FormData;
+
+  const headers = {
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result.message || 'Terjadi kesalahan saat menghubungi server.'
+    );
+  }
+
+  return result;
+}
+
+export const memberApi = {
+  register: async (formData) => {
+    const result = await memberRequest('/members', {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (result.accessToken) {
+      setMemberToken(result.accessToken);
+    }
+
+    return result;
+  },
+
+  login: async (phone, password) => {
+    const result = await memberRequest('/members/login', {
+      method: 'POST',
+      body: JSON.stringify({ phone, password }),
+    });
+
+    if (result.data?.accessToken) {
+      setMemberToken(result.data.accessToken);
+    }
+
+    return result;
+  },
+
+  logout: () => {
+    removeMemberToken();
+  },
+
+  getProfile: () => memberRequest('/members/me'),
+
+  resubscribe: (formData) =>
+    memberRequest('/members/resubscribe', {
+      method: 'POST',
+      body: formData,
+    }),
 };

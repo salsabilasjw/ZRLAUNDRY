@@ -15,6 +15,8 @@ export default function Home({
   onSelectService,
   trackRequest,
   onQuickTrack,
+  onOpenMemberPage,
+  loggedInMember,
 }) {
   return (
     <div className="space-y-16">
@@ -28,6 +30,7 @@ export default function Home({
         isMemberActive={isMemberActive}
         memberQuotaInfo={memberQuotaInfo}
         onSelectService={onSelectService}
+        onOpenMemberPage={onOpenMemberPage}
       />
       <PortalAndTrackSection 
         openAIChat={openAIChat} 
@@ -37,6 +40,8 @@ export default function Home({
         setMemberQuotaInfo={setMemberQuotaInfo}
         selectedServiceRequest={selectedServiceRequest}
         trackRequest={trackRequest}
+        onOpenMemberPage={onOpenMemberPage}
+        loggedInMember={loggedInMember}
       />
       <ContactSection />
     </div>

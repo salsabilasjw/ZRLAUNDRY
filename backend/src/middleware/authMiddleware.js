@@ -168,3 +168,32 @@ export function requireOwnerRole(req, res, next) {
   }
   next();
 }
+
+// Middleware proteksi JWT khusus Member Pelanggan
+export function requireMemberAuth(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+
+  if (!authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({
+      success: false,
+      message: 'Silakan login member terlebih dahulu.',
+    });
+  }
+
+  const token = authHeader.slice(7).trim();
+  const payload = verifyStaffToken(token);
+
+  if (!payload || payload.type !== 'member' || !payload.phone) {
+    return res.status(401).json({
+      success: false,
+      message: 'Sesi member tidak valid atau sudah berakhir. Silakan login kembali.',
+    });
+  }
+
+  req.memberAuth = {
+    memberId: payload.memberId,
+    phone: payload.phone,
+  };
+
+  return next();
+}

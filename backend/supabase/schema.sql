@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS public.members (
   member_code TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
   phone TEXT NOT NULL,
+  password_hash TEXT,
   price_nominal INTEGER NOT NULL DEFAULT 150000,
   payment_method TEXT NOT NULL DEFAULT 'Cash (Tunai)',
   payment_status TEXT NOT NULL DEFAULT 'Belum Lunas'

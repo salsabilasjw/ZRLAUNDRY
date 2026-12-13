@@ -1,6 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReceiptModal from './ReceiptModal';
 import { cashierApi, publicApi } from '../services/api';
+import zrLogo from '../assets/zr-logo.png';
+
+const getWibGreeting = () => {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      hour: '2-digit',
+      hour12: false,
+    }).format(new Date())
+  );
+  if (hour >= 4 && hour < 11) return 'Pagi';
+  if (hour >= 11 && hour < 15) return 'Siang';
+  if (hour >= 15 && hour < 18) return 'Sore';
+  return 'Malam';
+};
 
 const buildOrdersParams = (page, search, status) => {
   const params = { page, limit: 25 };
@@ -119,7 +134,7 @@ const isDateInPeriod = (date, referenceDate, period) => {
   return date >= start && date <= end;
 };
 
-export default function CashierPOS() {
+export default function CashierPOS({ onBackToHome }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -138,7 +153,8 @@ export default function CashierPOS() {
   const [editingPasswordStaffId, setEditingPasswordStaffId] = useState(null);
   const [editingStaffNewPassword, setEditingStaffNewPassword] = useState('');
 
-  const [activeTab, setActiveTab] = useState('antrian');
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [receiptData, setReceiptData] = useState(null);
 
   const [selectedDate, setSelectedDate] = useState(getToday());
@@ -299,13 +315,18 @@ export default function CashierPOS() {
   };
 
   const handleVerifyMemberPayment = async (member) => {
-    if (!window.confirm(`Verifikasi pembayaran member ${member.name}?`)) {
+    if (
+      !window.confirm(
+        `Verifikasi pembayaran & aktifkan kuota 60 kg untuk member ${member.name}?`
+      )
+    ) {
       return;
     }
 
     try {
       await cashierApi.updateMember(member.id, {
         paymentStatus: 'Lunas',
+        ...(member.status === 'pending' ? { status: 'active' } : {}),
       });
 
       await loadMembers();
@@ -316,7 +337,7 @@ export default function CashierPOS() {
         });
         if (sumRes.data) setSummary(sumRes.data);
       }
-      alert('Pembayaran member berhasil diverifikasi.');
+      alert('Pembayaran diverifikasi & member langsung AKTIF (Kuota 60 Kg).');
     } catch (error) {
       alert(error.message || 'Gagal memverifikasi pembayaran member.');
     }
@@ -641,7 +662,8 @@ export default function CashierPOS() {
     setStatusFilter('Semua');
     setCustomerSummary({ periodOrdersCount: 0, recentCustomers: [] });
     searchInitializedRef.current = false;
-    setActiveTab('antrian');
+    setActiveTab('dashboard');
+    setIsSidebarOpen(false);
     setReceiptData(null);
   };
 
@@ -1103,65 +1125,234 @@ export default function CashierPOS() {
   const pesananAktifCount = Number(summary.activeOrdersCount || 0);
   const pesananSelesaiCount = Number(summary.completedOrdersCount || 0);
 
+  const serviceBreakdownMap = orders.reduce((acc, item) => {
+    if (item.status === 'Dibatalkan') return acc;
+    const key = item.service || 'Layanan Lainnya';
+    if (!acc[key]) {
+      acc[key] = { name: key, count: 0, revenue: 0 };
+    }
+    acc[key].count += 1;
+    acc[key].revenue += Number(item.totalNominal || 0);
+    return acc;
+  }, {});
+
+  const serviceBreakdown = Object.values(serviceBreakdownMap)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5);
+
+  const maxServiceCount = serviceBreakdown[0]?.count || 1;
+
+  const menuItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: '🏠' },
+    { id: 'antrian', label: 'Antrian Pesanan', icon: '📋' },
+    { id: 'walkin', label: 'Kasir Langsung', icon: '➕' },
+    { id: 'member', label: 'Verifikasi Member', icon: '👥' },
+    ...(isAdminOrOwner
+      ? [{ id: 'services', label: 'Kelola Layanan', icon: '🧺' }]
+      : []),
+    ...(isOwner ? [{ id: 'staff', label: 'Kelola Staff', icon: '🛡️' }] : []),
+  ];
+
+  const activeMenuLabel =
+    menuItems.find((m) => m.id === activeTab)?.label || 'Dashboard';
+
+  const handleNavSelect = (tabId) => {
+    setActiveTab(tabId);
+    setIsSidebarOpen(false);
+  };
+
+  const handleRefreshActive = () => {
+    if (activeTab === 'member') {
+      loadMembers();
+    } else if (activeTab === 'staff') {
+      loadStaff();
+    } else {
+      loadDashboard();
+    }
+  };
+
+  const handleDashboardSearchSubmit = (e) => {
+    e.preventDefault();
+    setActiveTab('antrian');
+  };
+
+  const quickActions = [
+    {
+      label: 'Transaksi',
+      icon: '🧺',
+      bg: 'bg-sky-50 text-sky-600',
+      actionType: 'tab',
+      target: 'antrian',
+    },
+    {
+      label: 'POS Walk-in',
+      icon: '🧾',
+      bg: 'bg-rose-50 text-rose-600',
+      actionType: 'tab',
+      target: 'walkin',
+    },
+    {
+      label: 'Member 60Kg',
+      icon: '👑',
+      bg: 'bg-amber-50 text-amber-600',
+      actionType: 'tab',
+      target: 'member',
+    },
+    ...(isAdminOrOwner
+      ? [
+          {
+            label: 'Layanan',
+            icon: '🏷️',
+            bg: 'bg-purple-50 text-purple-600',
+            actionType: 'tab',
+            target: 'services',
+          },
+          {
+            label: 'Export CSV',
+            icon: '📊',
+            bg: 'bg-emerald-50 text-emerald-600',
+            actionType: 'export',
+          },
+        ]
+      : []),
+    ...(isOwner
+      ? [
+          {
+            label: 'Kelola Staff',
+            icon: '🛡️',
+            bg: 'bg-indigo-50 text-indigo-600',
+            actionType: 'tab',
+            target: 'staff',
+          },
+        ]
+      : []),
+    {
+      label: 'Refresh Data',
+      icon: '🔄',
+      bg: 'bg-teal-50 text-teal-600',
+      actionType: 'refresh',
+    },
+  ];
+
+  const handleQuickAction = (action) => {
+    if (action.actionType === 'tab') {
+      setActiveTab(action.target);
+    } else if (action.actionType === 'export') {
+      handleExportCsv();
+    } else if (action.actionType === 'refresh') {
+      handleRefreshActive();
+    }
+  };
+
+  const roleBadgeLabel =
+    userRole === 'owner'
+      ? 'OWNER'
+      : userRole === 'admin'
+        ? 'ADMIN'
+        : 'KASIR';
+
+  const staffInitial = (staffProfile?.name || staffProfile?.username || 'Z')
+    .trim()
+    .charAt(0)
+    .toUpperCase();
+
   // ==================== LOGIN SCREEN ====================
 
   if (isCheckingSession) {
     return (
-      <div className="bg-white p-6 rounded-3xl shadow-sm border max-w-sm mx-auto text-center my-8">
-        <p className="text-sm font-semibold text-slate-600">
-          Memeriksa sesi kasir...
-        </p>
+      <div className="min-h-screen bg-gradient-to-br from-[#18212a] via-[#0f2942] to-[#028090] flex items-center justify-center p-4">
+        <div className="bg-white/95 backdrop-blur p-6 rounded-3xl shadow-xl border border-white/20 max-w-sm w-full text-center">
+          <img
+            src={zrLogo}
+            alt="ZR Laundry"
+            className="h-12 w-auto mx-auto mb-3 object-contain"
+          />
+          <p className="text-sm font-semibold text-slate-600">
+            Memeriksa sesi kasir...
+          </p>
+        </div>
       </div>
     );
   }
 
   if (!isLoggedIn) {
     return (
-      <div className="bg-white p-6 rounded-3xl shadow-sm border max-w-sm mx-auto text-center space-y-5 my-8">
-        <div className="bg-blue-50 w-14 h-14 rounded-2xl mx-auto flex items-center justify-center text-xl">
-          🔒
-        </div>
+      <div className="min-h-screen bg-gradient-to-br from-[#18212a] via-[#0f2942] to-[#028090] flex items-center justify-center p-4">
+        <div className="bg-white p-7 rounded-3xl shadow-2xl border border-slate-200 max-w-sm w-full text-center space-y-5">
+          <div className="flex flex-col items-center gap-2">
+            <img
+              src={zrLogo}
+              alt="ZR Laundry"
+              className="h-14 w-auto object-contain"
+            />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-100">
+              🔒 Portal Internal Staff
+            </span>
+          </div>
 
-        <div className="space-y-1">
-          <h2 className="text-lg font-bold text-slate-900">
-            Area Terproteksi Kasir & Owner
-          </h2>
-          <p className="text-xs text-slate-500">
-            Masuk dengan username (owner / kasir / admin) untuk mengelola pesanan dan laporan.
-          </p>
-        </div>
+          <div className="space-y-1">
+            <h2 className="text-lg font-extrabold text-slate-900">
+              Login Kasir & Owner
+            </h2>
+            <p className="text-xs text-slate-500">
+              Masuk dengan username (owner / kasir / admin) untuk mengelola pesanan dan laporan.
+            </p>
+          </div>
 
-        <form onSubmit={handleLogin} className="space-y-3">
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="Username (owner / kasir / admin)"
-            className="w-full p-2.5 bg-slate-50 border rounded-xl text-xs focus:outline-none focus:border-blue-500"
-            required
-          />
+          <form onSubmit={handleLogin} className="space-y-3 text-left">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Username
+              </label>
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="owner / kasir / admin"
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-cyan-600 focus:bg-white transition"
+                required
+              />
+            </div>
 
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password"
-            className="w-full p-2.5 bg-slate-50 border rounded-xl text-xs focus:outline-none focus:border-blue-500"
-            required
-          />
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Password
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan password"
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-cyan-600 focus:bg-white transition"
+                required
+              />
+            </div>
 
-          {errorMessage && (
-            <p className="text-xs text-red-600">{errorMessage}</p>
+            {errorMessage && (
+              <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                {errorMessage}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full bg-gradient-to-r from-[#026aa7] to-[#0294a5] hover:opacity-95 disabled:opacity-60 text-white p-2.5 rounded-xl font-bold text-xs shadow-md transition"
+            >
+              {isLoading ? 'Memproses...' : 'Masuk Dashboard'}
+            </button>
+          </form>
+
+          {onBackToHome && (
+            <button
+              type="button"
+              onClick={onBackToHome}
+              className="text-xs font-semibold text-slate-500 hover:text-cyan-700 transition"
+            >
+              ← Kembali ke Halaman Pelanggan
+            </button>
           )}
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white p-2.5 rounded-xl font-bold text-xs shadow-md transition"
-          >
-            {isLoading ? 'Memproses...' : 'Login Dashboard Kasir'}
-          </button>
-        </form>
+        </div>
       </div>
     );
   }
@@ -1169,322 +1360,693 @@ export default function CashierPOS() {
   // ==================== DASHBOARD ====================
 
   return (
-    <div className="space-y-4 pb-6">
-
-      {errorMessage && (
-        <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-xl text-xs">
-          {errorMessage}
-        </div>
+    <div className="min-h-screen bg-[#eef2f6] flex relative text-slate-800">
+      {/* Mobile Sidebar Overlay */}
+      {isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-30 lg:hidden"
+        />
       )}
 
-      {/* STATISTIK UTAMA */}
-
-      <div
-        className={`grid grid-cols-1 sm:grid-cols-2 ${
-          isAdminOrOwner ? 'lg:grid-cols-4' : ''
-        } gap-3.5`}
+      {/* LEFT DARK SIDEBAR */}
+      <aside
+        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#1f2933] text-slate-200 flex flex-col shrink-0 transition-transform duration-200 ease-out ${
+          isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
       >
-
-        {/* Pendapatan (Hanya Owner & Admin) */}
-
-        {isAdminOrOwner && (
-          <div className="bg-white p-4 rounded-3xl shadow-sm border border-slate-200 flex flex-col justify-between space-y-3">
-            <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <p className="text-xs font-bold text-slate-600">
-                  📊 Pendapatan
-                </p>
-
-                <select
-                  value={periodePendapatan}
-                  onChange={(e) => setPeriodePendapatan(e.target.value)}
-                  className="bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1 rounded-xl border border-slate-200"
-                >
-                  <option value="harian">Harian</option>
-                  <option value="mingguan">Mingguan</option>
-                  <option value="bulanan">Bulanan</option>
-                </select>
-              </div>
-
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200"
-              />
-            </div>
-
+        {/* Brand Top */}
+        <div className="h-14 px-4 bg-[#18212a] border-b border-white/5 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => handleNavSelect('dashboard')}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <img
+              src={zrLogo}
+              alt="ZR Laundry"
+              className="h-8 w-8 rounded-lg bg-white p-0.5 object-contain"
+            />
             <div>
-              <h3 className="text-2xl font-extrabold text-slate-900">
-                {formatRupiah(nominalPendapatanAktif)}
-              </h3>
-              {Number(summary.memberRevenue || 0) > 0 && (
-                <p className="text-[10px] text-slate-500 mt-0.5">
-                  Order: {formatRupiah(summary.ordersRevenue || 0)} + Member:{' '}
-                  {formatRupiah(summary.memberRevenue || 0)} (
-                  {summary.paidMembersCount || 0}x)
-                </p>
-              )}
-
-              <div className="mt-2 pt-2 border-t border-slate-100 grid grid-cols-2 gap-1.5 text-[10px]">
-                <div className="bg-emerald-50 p-1.5 rounded-xl border border-emerald-100">
-                  <span className="text-emerald-700 font-semibold block">
-                    💵 Cash
-                  </span>
-                  <span className="font-extrabold text-emerald-800 text-xs">
-                    {formatRupiah(totalCash)}
-                  </span>
-                </div>
-
-                <div className="bg-blue-50 p-1.5 rounded-xl border border-blue-100">
-                  <span className="text-blue-700 font-semibold block">
-                    🏦 Transfer
-                  </span>
-                  <span className="font-extrabold text-blue-800 text-xs">
-                    {formatRupiah(totalTransfer)}
-                  </span>
-                </div>
-              </div>
+              <span className="block text-sm font-extrabold tracking-tight text-white leading-none">
+                ZR Laundry
+              </span>
+              <span className="block text-[10px] text-cyan-300 font-semibold mt-0.5">
+                Internal POS
+              </span>
             </div>
-          </div>
-        )}
-
-        {/* Pelanggan (Hanya Owner & Admin) */}
-
-        {isAdminOrOwner && (
-          <div className="bg-white p-4 rounded-3xl shadow-sm border border-slate-200 flex flex-col justify-between space-y-3">
-            <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <p className="text-xs font-bold text-slate-600">
-                  👥 Total Pelanggan
-                </p>
-
-                <select
-                  value={periodePelanggan}
-                  onChange={(e) => setPeriodePelanggan(e.target.value)}
-                  className="bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1 rounded-xl border border-slate-200"
-                >
-                  <option value="harian">Harian</option>
-                  <option value="mingguan">Mingguan</option>
-                  <option value="bulanan">Bulanan</option>
-                </select>
-              </div>
-
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="w-full bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200"
-              />
-            </div>
-
-            <div>
-              <h3 className="text-2xl font-extrabold text-slate-900 mb-1">
-                {customerSummary.periodOrdersCount} Pesanan
-              </h3>
-
-              <div className="max-h-20 overflow-y-auto text-[10px] text-slate-600 space-y-1.5 pr-1 border-t pt-1.5 mt-1">
-                {customerSummary.recentCustomers.length > 0 ? (
-                  customerSummary.recentCustomers.map((customer) => (
-                    <div
-                      key={customer.receipt_code}
-                      className="bg-slate-50 p-1.5 rounded-lg flex justify-between items-center border border-slate-100"
-                    >
-                      <span className="font-semibold truncate max-w-[100px] text-slate-800">
-                        {customer.customer_name}
-                      </span>
-
-                      <span className="text-[9px] text-slate-400">
-                        {customer.order_date}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-slate-400 italic text-[10px]">
-                    Kosong di periode ini.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Pesanan Aktif */}
-
-        <div className="bg-white p-4 rounded-3xl shadow-sm border border-slate-200 flex flex-col justify-between h-full min-h-[160px]">
-          <div className="flex justify-between items-center">
-            <p className="text-xs font-bold text-slate-600">
-              Pesanan Aktif
-            </p>
-
-            <div className="bg-blue-50 p-2 rounded-2xl text-blue-600 text-base">
-              🔄
-            </div>
-          </div>
-
-          <div className="my-auto py-2">
-            <h3 className="text-3xl font-extrabold text-blue-600">
-              {pesananAktifCount}
-            </h3>
-            <p className="text-[11px] font-medium text-slate-500 mt-1">
-              Sedang dalam proses pencucian
-            </p>
-          </div>
-        </div>
-
-        {/* Pesanan Selesai */}
-
-        <div className="bg-white p-4 rounded-3xl shadow-sm border border-slate-200 flex flex-col justify-between h-full min-h-[160px]">
-          <div className="flex justify-between items-center">
-            <p className="text-xs font-bold text-slate-600">
-              Pesanan Selesai
-            </p>
-
-            <div className="bg-emerald-50 p-2 rounded-2xl text-emerald-600 text-base">
-              ✅
-            </div>
-          </div>
-
-          <div className="my-auto py-2">
-            <h3 className="text-3xl font-extrabold text-emerald-600">
-              {pesananSelesaiCount}
-            </h3>
-            <p className="text-[11px] font-medium text-slate-500 mt-1">
-              Siap diambil / diantar ke pelanggan
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* TAB NAVIGASI */}
-
-      <div className="bg-white p-3.5 rounded-3xl shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-3">
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <button
-            onClick={() => setActiveTab('antrian')}
-            className={`flex-1 sm:flex-none px-4 py-2 rounded-2xl text-xs font-bold transition ${
-              activeTab === 'antrian'
-                ? 'bg-blue-600 text-white shadow-md'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            📋 Antrian Pesanan
           </button>
-
-          <button
-            onClick={() => setActiveTab('walkin')}
-            className={`flex-1 sm:flex-none px-4 py-2 rounded-2xl text-xs font-bold transition ${
-              activeTab === 'walkin'
-                ? 'bg-blue-600 text-white shadow-md'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            ➕ Kasir Langsung
-          </button>
-
-          <button
-            onClick={() => setActiveTab('member')}
-            className={`flex-1 sm:flex-none px-4 py-2 rounded-2xl text-xs font-bold transition ${
-              activeTab === 'member'
-                ? 'bg-blue-600 text-white shadow-md'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            👥 Verifikasi Member
-          </button>
-
-          {isAdminOrOwner && (
-            <button
-              onClick={() => setActiveTab('services')}
-              className={`flex-1 sm:flex-none px-4 py-2 rounded-2xl text-xs font-bold transition ${
-                activeTab === 'services'
-                  ? 'bg-purple-600 text-white shadow-md'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              🧺 Kelola Layanan
-            </button>
-          )}
-
-          {isOwner && (
-            <button
-              onClick={() => setActiveTab('staff')}
-              className={`flex-1 sm:flex-none px-4 py-2 rounded-2xl text-xs font-bold transition ${
-                activeTab === 'staff'
-                  ? 'bg-amber-500 text-white shadow-md'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              🛡️ Kelola Staff
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
-          {staffProfile && (
-            <span
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                staffProfile.role === 'owner'
-                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                  : staffProfile.role === 'admin'
-                    ? 'bg-purple-50 text-purple-800 border-purple-200'
-                    : 'bg-blue-50 text-blue-700 border-blue-200'
-              }`}
-            >
-              {staffProfile.role === 'owner'
-                ? '👑 Owner'
-                : staffProfile.role === 'admin'
-                  ? '🛡️ Admin'
-                  : '🧑‍💻 Kasir'}
-              : {staffProfile.name}
-            </span>
-          )}
-
-          {isAdminOrOwner && (
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3.5 py-1.5 rounded-xl text-xs font-bold"
-            >
-              📥 Export CSV
-            </button>
-          )}
 
           <button
             type="button"
-            onClick={() => setAutoRefresh((prev) => !prev)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-              autoRefresh
-                ? 'bg-sky-50 text-sky-700 border-sky-200'
-                : 'bg-slate-100 text-slate-500 border-slate-200'
-            }`}
-            title="Otomatis muat ulang pesanan tiap 20 detik"
+            onClick={() => setIsSidebarOpen(false)}
+            className="lg:hidden text-slate-400 hover:text-white text-lg px-1"
+            aria-label="Tutup menu"
           >
-            {autoRefresh ? '🟢 Auto 20s' : '⚪ Auto Off'}
-          </button>
-
-          <button
-            onClick={
-              activeTab === 'member'
-                ? loadMembers
-                : activeTab === 'staff'
-                  ? loadStaff
-                  : loadDashboard
-            }
-            disabled={isLoading || membersLoading || staffLoading}
-            className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-xl text-xs font-bold"
-          >
-            ↻ Refresh
-          </button>
-
-          <button
-            onClick={handleLogout}
-            className="w-full sm:w-auto bg-red-50 hover:bg-red-100 text-red-600 px-3.5 py-1.5 rounded-xl text-xs font-bold border border-red-100"
-          >
-            Lock 🔒
+            ✕
           </button>
         </div>
-      </div>
+
+        {/* User Profile */}
+        <div className="p-4 flex items-center gap-3 border-b border-white/5">
+          <div className="w-11 h-11 rounded-full bg-gradient-to-br from-cyan-500 to-teal-500 text-white font-extrabold text-base flex items-center justify-center shrink-0 shadow">
+            {staffInitial}
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-white truncate uppercase">
+              {staffProfile?.name || staffProfile?.username || 'Staff'}
+            </p>
+            <div className="flex items-center gap-1.5 mt-1">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+              <span className="text-[11px] text-emerald-300 font-medium">
+                Online
+              </span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-bold">
+                {roleBadgeLabel}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Menu Label */}
+        <div className="px-4 py-2 bg-[#18212a]/70 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          Menu
+        </div>
+
+        {/* Nav Items */}
+        <nav className="flex-1 py-2 overflow-y-auto space-y-0.5">
+          {menuItems.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNavSelect(item.id)}
+                className={`w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold transition ${
+                  isActive
+                    ? 'bg-[#2a3744] text-white border-l-4 border-cyan-400'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white border-l-4 border-transparent'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <span className="text-sm">{item.icon}</span>
+                  <span>{item.label}</span>
+                </span>
+                {item.id === 'antrian' && pesananAktifCount > 0 && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300">
+                    {pesananAktifCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Utility Actions */}
+        <div className="p-3 border-t border-white/10 space-y-1.5 bg-[#18212a]/50">
+          {onBackToHome && (
+            <button
+              type="button"
+              onClick={onBackToHome}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition"
+            >
+              <span>🌐</span>
+              <span>Lihat Web Pelanggan</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 transition"
+          >
+            <span>🚪</span>
+            <span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* RIGHT MAIN AREA */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        {/* TOP CYAN-TEAL GRADIENT HEADER */}
+        <header className="bg-gradient-to-r from-[#026aa7] via-[#0294a5] to-[#3cd3ad] text-white shadow-sm">
+          {/* Top Utility Bar */}
+          <div className="px-4 sm:px-6 h-14 flex items-center justify-between border-b border-white/15">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                className="lg:hidden p-2 rounded-lg bg-white/15 hover:bg-white/25 text-white transition"
+                aria-label="Buka menu sidebar"
+              >
+                ☰
+              </button>
+              <span className="text-xs sm:text-sm font-bold tracking-wide text-white/95">
+                {activeMenuLabel}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAutoRefresh((prev) => !prev)}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                  autoRefresh
+                    ? 'bg-white/20 text-white border-white/30'
+                    : 'bg-black/15 text-white/75 border-white/15'
+                }`}
+                title="Otomatis muat ulang pesanan tiap 20 detik"
+              >
+                {autoRefresh ? '🟢 Auto 20s' : '⚪ Auto Off'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRefreshActive}
+                disabled={isLoading || membersLoading || staffLoading}
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white/20 hover:bg-white/30 border border-white/25 text-white transition disabled:opacity-60"
+              >
+                ↻ Refresh
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-black/20 hover:bg-black/30 border border-white/15 text-white transition"
+                title="Keluar dari dashboard"
+              >
+                🔒 Lock
+              </button>
+            </div>
+          </div>
+
+          {/* Hero Greeting Banner (Full on Dashboard, Compact on sub-pages) */}
+          {activeTab === 'dashboard' ? (
+            <div className="px-5 sm:px-7 pt-5 pb-6 space-y-5">
+              <div>
+                <p className="text-xs sm:text-sm font-medium text-white/90">
+                  Selamat {getWibGreeting()},{' '}
+                  <span className="font-bold uppercase">
+                    {staffProfile?.name || staffProfile?.username || 'Staff'}
+                  </span>
+                </p>
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white mt-0.5">
+                  ZR Laundry
+                </h1>
+              </div>
+
+              {/* Translucent Status Strip (like PRO card in reference) */}
+              <div className="bg-white/15 backdrop-blur-sm border border-white/25 rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-extrabold tracking-wide uppercase">
+                      {roleBadgeLabel}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-400/25 text-emerald-100 border border-emerald-200/30">
+                      ✓ Sistem Aktif
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-white/90">
+                    Tanggal Laporan:{' '}
+                    <span className="font-bold">{selectedDate}</span> ·{' '}
+                    <span className="font-bold">{pesananAktifCount}</span> cucian
+                    aktif ·{' '}
+                    <span className="font-bold">{pesananSelesaiCount}</span>{' '}
+                    selesai
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3 sm:text-right">
+                  <div className="px-3 py-1.5 rounded-lg bg-white/15 border border-white/20 text-center">
+                    <span className="block text-sm font-extrabold leading-none">
+                      60 Kg
+                    </span>
+                    <span className="block text-[10px] text-white/85 mt-0.5">
+                      Kuota Member
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="px-5 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-white/90">
+              <span>
+                Halo,{' '}
+                <strong className="uppercase">
+                  {staffProfile?.name || 'Staff'}
+                </strong>{' '}
+                ({roleBadgeLabel})
+              </span>
+              <span>
+                Aktif: <strong>{pesananAktifCount}</strong> · Selesai:{' '}
+                <strong>{pesananSelesaiCount}</strong>
+              </span>
+            </div>
+          )}
+        </header>
+
+        {/* ERROR BANNER */}
+        {errorMessage && (
+          <div className="mx-4 sm:mx-6 mt-4 bg-red-50 border border-red-200 text-red-700 p-3 rounded-xl text-xs font-medium">
+            {errorMessage}
+          </div>
+        )}
+
+        {/* ==================== TAB DASHBOARD OVERVIEW ==================== */}
+        {activeTab === 'dashboard' && (
+          <div className="flex-1">
+            {/* White Section: Selamat Datang Kembali + Search + Quick Services */}
+            <section className="bg-white border-b border-slate-200 px-5 sm:px-7 py-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <h2 className="text-lg font-bold text-slate-800">
+                  Selamat Datang Kembali
+                </h2>
+
+                <form
+                  onSubmit={handleDashboardSearchSubmit}
+                  className="flex items-center gap-2 w-full sm:w-80"
+                >
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">
+                      🔍
+                    </span>
+                    <input
+                      type="text"
+                      value={searchOrder}
+                      onChange={(e) => setSearchOrder(e.target.value)}
+                      placeholder="Cari resi, nama, atau No. HP..."
+                      className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-cyan-500 focus:bg-white transition"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-3.5 py-2 rounded-xl bg-[#028090] hover:bg-[#026aa7] text-white text-xs font-bold transition shrink-0"
+                  >
+                    Cari
+                  </button>
+                </form>
+              </div>
+
+              <div className="space-y-2.5">
+                <p className="text-xs font-bold text-slate-600">
+                  Layanan & Menu Cepat
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  {quickActions.map((action) => (
+                    <button
+                      key={action.label}
+                      type="button"
+                      onClick={() => handleQuickAction(action)}
+                      className="w-24 sm:w-28 h-24 rounded-xl border border-slate-200 bg-white hover:border-cyan-400 hover:shadow-md transition flex flex-col items-center justify-center gap-2 p-2 text-center group"
+                    >
+                      <span
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl group-hover:scale-105 transition ${action.bg}`}
+                      >
+                        {action.icon}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-700 leading-tight">
+                        {action.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Light Gray Strip: 3 Summary Cards with Dark Icon Boxes */}
+            <section className="px-5 sm:px-7 py-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-600">
+                  {isAdminOrOwner
+                    ? `Ringkasan Kas & Pendapatan (${periodePendapatan})`
+                    : 'Ringkasan Operasional Hari Ini'}
+                </p>
+
+                {isAdminOrOwner && (
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={periodePendapatan}
+                      onChange={(e) => setPeriodePendapatan(e.target.value)}
+                      className="bg-white text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200"
+                    >
+                      <option value="harian">Harian</option>
+                      <option value="mingguan">Mingguan</option>
+                      <option value="bulanan">Bulanan</option>
+                    </select>
+
+                    <input
+                      type="date"
+                      value={selectedDate}
+                      onChange={(e) => setSelectedDate(e.target.value)}
+                      className="bg-white text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {isAdminOrOwner ? (
+                  <>
+                    {/* Card 1: Total Omzet */}
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 flex items-center gap-4">
+                      <div className="w-14 h-14 rounded-xl bg-[#0f2942] text-white flex items-center justify-center text-2xl shrink-0">
+                        🏛️
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          Total Omzet ({periodePendapatan})
+                        </p>
+                        <p className="text-lg font-extrabold text-slate-900 truncate">
+                          {formatRupiah(nominalPendapatanAktif)}
+                        </p>
+                        <p className="text-[10px] text-slate-500 truncate mt-0.5">
+                          Order: {formatRupiah(summary.ordersRevenue || 0)} ·
+                          Member: {formatRupiah(summary.memberRevenue || 0)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Card 2: Kas Tunai */}
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 flex items-center gap-4">
+                      <div className="w-14 h-14 rounded-xl bg-[#0f2942] text-white flex items-center justify-center text-2xl shrink-0">
+                        💵
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          Kas Masuk (Tunai)
+                        </p>
+                        <p className="text-lg font-extrabold text-slate-900 truncate">
+                          {formatRupiah(totalCash)}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('antrian')}
+                          className="text-[10px] font-bold text-cyan-700 hover:underline mt-0.5"
+                        >
+                          Ke Antrian Pesanan ›
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Card 3: Transfer Bank */}
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 flex items-center gap-4">
+                      <div className="w-14 h-14 rounded-xl bg-[#0f2942] text-white flex items-center justify-center text-2xl shrink-0">
+                        🏦
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          Transfer Bank
+                        </p>
+                        <p className="text-lg font-extrabold text-slate-900 truncate">
+                          {formatRupiah(totalTransfer)}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('member')}
+                          className="text-[10px] font-bold text-cyan-700 hover:underline mt-0.5"
+                        >
+                          Cek Verifikasi Member ›
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Kasir Card 1: Pesanan Aktif */}
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 flex items-center gap-4">
+                      <div className="w-14 h-14 rounded-xl bg-[#0f2942] text-white flex items-center justify-center text-2xl shrink-0">
+                        🔄
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          Pesanan Aktif
+                        </p>
+                        <p className="text-lg font-extrabold text-slate-900">
+                          {pesananAktifCount} Pesanan
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('antrian')}
+                          className="text-[10px] font-bold text-cyan-700 hover:underline mt-0.5"
+                        >
+                          Kelola Antrian ›
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Kasir Card 2: Pesanan Selesai */}
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 flex items-center gap-4">
+                      <div className="w-14 h-14 rounded-xl bg-[#0f2942] text-white flex items-center justify-center text-2xl shrink-0">
+                        ✅
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          Pesanan Selesai
+                        </p>
+                        <p className="text-lg font-extrabold text-slate-900">
+                          {pesananSelesaiCount} Pesanan
+                        </p>
+                        <span className="text-[10px] text-slate-500">
+                          Siap diambil / diantar
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Kasir Card 3: Kasir Langsung */}
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 flex items-center gap-4">
+                      <div className="w-14 h-14 rounded-xl bg-[#0f2942] text-white flex items-center justify-center text-2xl shrink-0">
+                        🧾
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          Total Data Pesanan
+                        </p>
+                        <p className="text-lg font-extrabold text-slate-900">
+                          {orderPagination.totalData || orders.length} Pesanan
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('walkin')}
+                          className="text-[10px] font-bold text-cyan-700 hover:underline mt-0.5"
+                        >
+                          Input Kasir Langsung ›
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+
+            {/* Bottom White Panel: Rekapitulasi & Komposisi Layanan */}
+            <section className="px-5 sm:px-7 pb-8">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800">
+                      Rekapitulasi Operasional & Komposisi Layanan
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Ringkasan transaksi aktif & distribusi layanan ZR Laundry
+                    </p>
+                  </div>
+
+                  {isAdminOrOwner && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={periodePelanggan}
+                        onChange={(e) => setPeriodePelanggan(e.target.value)}
+                        className="bg-slate-100 text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200"
+                      >
+                        <option value="harian">Pelanggan: Harian</option>
+                        <option value="mingguan">Pelanggan: Mingguan</option>
+                        <option value="bulanan">Pelanggan: Bulanan</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={handleExportCsv}
+                        className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg text-xs font-bold transition"
+                      >
+                        📥 Export CSV
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Left: Operasional Stats & Recent Orders/Customers */}
+                  <div className="lg:col-span-7 space-y-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      <div className="bg-sky-50/70 border border-sky-100 rounded-xl p-3">
+                        <p className="text-[11px] font-semibold text-sky-700">
+                          Cucian Aktif
+                        </p>
+                        <p className="text-2xl font-extrabold text-sky-900 mt-0.5">
+                          {pesananAktifCount}
+                        </p>
+                      </div>
+
+                      <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-3">
+                        <p className="text-[11px] font-semibold text-emerald-700">
+                          Cucian Selesai
+                        </p>
+                        <p className="text-2xl font-extrabold text-emerald-900 mt-0.5">
+                          {pesananSelesaiCount}
+                        </p>
+                      </div>
+
+                      {isAdminOrOwner ? (
+                        <div className="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3 col-span-2 sm:col-span-1">
+                          <p className="text-[11px] font-semibold text-indigo-700">
+                            Pelanggan ({periodePelanggan})
+                          </p>
+                          <p className="text-2xl font-extrabold text-indigo-900 mt-0.5">
+                            {customerSummary.periodOrdersCount}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 col-span-2 sm:col-span-1">
+                          <p className="text-[11px] font-semibold text-slate-600">
+                            Member Aktif
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('member')}
+                            className="text-xs font-bold text-cyan-700 hover:underline mt-2 inline-block"
+                          >
+                            Buka Daftar ›
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Recent Customers / Orders List */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-slate-700">
+                          {isAdminOrOwner
+                            ? `Pelanggan Terbaru (${periodePelanggan})`
+                            : 'Pesanan Masuk Terbaru'}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('antrian')}
+                          className="text-[11px] font-bold text-cyan-700 hover:underline"
+                        >
+                          Lihat Semua ›
+                        </button>
+                      </div>
+
+                      <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+                        {isAdminOrOwner ? (
+                          customerSummary.recentCustomers.length > 0 ? (
+                            customerSummary.recentCustomers
+                              .slice(0, 5)
+                              .map((customer) => (
+                                <div
+                                  key={customer.receipt_code}
+                                  className="px-3.5 py-2.5 bg-slate-50/50 hover:bg-slate-50 flex items-center justify-between gap-2 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="font-bold text-slate-800 truncate">
+                                      {customer.customer_name}
+                                    </p>
+                                    <p className="text-[10px] text-slate-500">
+                                      Resi: {customer.receipt_code}
+                                    </p>
+                                  </div>
+                                  <span className="text-[11px] font-semibold text-slate-500 shrink-0">
+                                    {customer.order_date}
+                                  </span>
+                                </div>
+                              ))
+                          ) : (
+                            <p className="p-4 text-xs text-slate-400 italic text-center">
+                              Belum ada transaksi pada periode ini.
+                            </p>
+                          )
+                        ) : orders.length > 0 ? (
+                          orders.slice(0, 5).map((item) => (
+                            <div
+                              key={item.id}
+                              className="px-3.5 py-2.5 bg-slate-50/50 hover:bg-slate-50 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-800 truncate">
+                                  {item.name} · {item.service}
+                                </p>
+                                <p className="text-[10px] text-slate-500">
+                                  {item.id} ({item.qty})
+                                </p>
+                              </div>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 shrink-0">
+                                {item.status}
+                              </span>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="p-4 text-xs text-slate-400 italic text-center">
+                            Belum ada pesanan masuk.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Komposisi Layanan (Goal Completion style) */}
+                  <div className="lg:col-span-5 space-y-3.5">
+                    <h4 className="text-xs font-bold text-slate-700 text-center lg:text-left">
+                      Komposisi Layanan
+                    </h4>
+
+                    {serviceBreakdown.length > 0 ? (
+                      <div className="space-y-3.5">
+                        {serviceBreakdown.map((item) => {
+                          const percent = Math.max(
+                            8,
+                            Math.round((item.count / maxServiceCount) * 100)
+                          );
+                          return (
+                            <div key={item.name} className="space-y-1">
+                              <div className="flex items-center justify-between text-xs gap-2">
+                                <span className="font-semibold text-slate-700 truncate">
+                                  {item.name}
+                                </span>
+                                <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                                  {item.count} order
+                                  {isAdminOrOwner && (
+                                    <span className="text-slate-400 font-medium">
+                                      {' '}
+                                      · {formatRupiah(item.revenue)}
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                              <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-gradient-to-r from-[#028090] to-[#3cd3ad] rounded-full transition-all duration-300"
+                                  style={{ width: `${percent}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="bg-slate-50 border border-slate-100 rounded-xl p-5 text-center text-xs text-slate-400 italic">
+                        Belum ada data layanan pada daftar pesanan saat ini.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ==================== SUB-PAGES CONTAINER ==================== */}
+        {activeTab !== 'dashboard' && (
+          <div className="p-4 sm:p-6 space-y-4 flex-1">
 
       {/* TAB ANTRIAN PESANAN */}
 
@@ -2146,9 +2708,9 @@ export default function CashierPOS() {
                         {member.payment_status !== 'Lunas' && (
                           <button
                             onClick={() => handleVerifyMemberPayment(member)}
-                            className="block w-full bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-2 rounded-lg font-bold"
+                            className="block w-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-bold shadow-xs transition"
                           >
-                            Verifikasi Pembayaran
+                            ✓ Verifikasi &amp; Aktifkan
                           </button>
                         )}
 
@@ -2581,12 +3143,14 @@ export default function CashierPOS() {
           </div>
         </div>
       )}
+          </div>
+        )}
+      </div>
 
       <ReceiptModal
         receiptData={receiptData}
         onClose={() => setReceiptData(null)}
       />
-
     </div>
   );
 }
